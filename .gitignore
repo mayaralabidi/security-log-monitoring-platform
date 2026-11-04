@@ -1,0 +1,25 @@
+# Secrets
+.env
+
+# Docker volumes and data
+data/
+esdata/
+mongodata/
+redisdata/
+
+# Uploaded and ingested files (keep the folders, ignore the content)
+shared/staging/*
+shared/ingest/*
+!shared/staging/.gitkeep
+!shared/ingest/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
