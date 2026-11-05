@@ -1,0 +1,61 @@
+{
+  "index_patterns": ["logs-security-*"],
+  "priority": 200,
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0
+    },
+    "mappings": {
+      "dynamic": "true",
+      "properties": {
+        "@timestamp": { "type": "date" },
+        "message": { "type": "text" },
+        "log": { "properties": { "level": { "type": "keyword" } } },
+        "event": {
+          "properties": {
+            "action": { "type": "keyword" },
+            "category": { "type": "keyword" },
+            "outcome": { "type": "keyword" }
+          }
+        },
+        "user": { "properties": { "name": { "type": "keyword" } } },
+        "source": {
+          "properties": {
+            "ip": { "type": "ip" },
+            "geo": {
+              "properties": {
+                "country_iso_code": { "type": "keyword" },
+                "country_name": { "type": "keyword" },
+                "city_name": { "type": "keyword" },
+                "location": { "type": "geo_point" }
+              }
+            }
+          }
+        },
+        "http": {
+          "properties": {
+            "request": { "properties": { "method": { "type": "keyword" } } },
+            "response": { "properties": { "status_code": { "type": "short" } } }
+          }
+        },
+        "url": {
+          "properties": {
+            "path": {
+              "type": "keyword",
+              "fields": { "text": { "type": "text" } }
+            }
+          }
+        },
+        "user_agent": {
+          "properties": {
+            "original": { "type": "keyword", "ignore_above": 512 }
+          }
+        },
+        "attack_type": { "type": "keyword" },
+        "source_format": { "type": "keyword" },
+        "upload_id": { "type": "keyword" }
+      }
+    }
+  }
+}
