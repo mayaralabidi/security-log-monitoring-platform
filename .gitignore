@@ -23,3 +23,5 @@ venv/
 .vscode/
 .idea/
 .DS_Store
+simulator/output/
+simulator/.venv/
