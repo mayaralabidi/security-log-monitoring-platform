@@ -28,6 +28,7 @@ services:
       - ./logstash/pipeline:/usr/share/logstash/pipeline:ro
       - ./shared/ingest:/shared/ingest
       - ./logstash/config/pipelines.yml:/usr/share/logstash/config/pipelines.yml:ro
+      - logstashdata:/usr/share/logstash/data
     depends_on:
       elasticsearch: { condition: service_healthy }
 
@@ -70,3 +71,4 @@ volumes:
   esdata:
   mongodata:
   redisdata:
+  logstashdata:
