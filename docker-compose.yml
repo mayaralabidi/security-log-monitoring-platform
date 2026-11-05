@@ -27,6 +27,7 @@ services:
     volumes:
       - ./logstash/pipeline:/usr/share/logstash/pipeline:ro
       - ./shared/ingest:/shared/ingest
+      - ./logstash/config/pipelines.yml:/usr/share/logstash/config/pipelines.yml:ro
     depends_on:
       elasticsearch: { condition: service_healthy }
 
