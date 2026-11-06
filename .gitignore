@@ -27,3 +27,4 @@ simulator/output/
 simulator/.venv/
 __pycache__/
 *.pyc
+shared/meta/

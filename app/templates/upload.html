@@ -15,6 +15,12 @@ head %}
     border-color: var(--bs-primary);
     background: var(--bs-primary-bg-subtle);
   }
+  #p-table td {
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 </style>
 {% endblock %} {% block content %}
 <h1 class="h3 mb-3">Upload a log file</h1>
@@ -45,23 +51,31 @@ head %}
 
 <div id="alert" class="alert alert-danger mt-3 d-none" role="alert"></div>
 
-<div id="result" class="card mt-3 d-none">
+<div id="preview" class="card mt-3 d-none">
   <div class="card-body">
-    <h2 class="h5 card-title">File received</h2>
-    <dl class="row mb-3">
-      <dt class="col-sm-3">File</dt>
-      <dd class="col-sm-9" id="r-name"></dd>
-      <dt class="col-sm-3">Size</dt>
-      <dd class="col-sm-9" id="r-size"></dd>
-      <dt class="col-sm-3">Upload ID</dt>
-      <dd class="col-sm-9"><code id="r-id"></code></dd>
-    </dl>
-    <p class="text-secondary mb-0">
-      The file is staged and has not been ingested yet. The preview and
-      validation step comes next.
-    </p>
+    <h2 class="h5 card-title">Preview: <span id="p-name"></span></h2>
+    <p class="text-secondary mb-2" id="p-summary"></p>
+    <p class="small text-info d-none" id="p-note"></p>
+    <div id="p-errors-wrap" class="alert alert-danger d-none">
+      <strong>This file cannot be ingested:</strong>
+      <ul class="mb-0" id="p-errors"></ul>
+    </div>
+    <div class="table-responsive">
+      <table id="p-table" class="table table-sm table-striped small">
+        <thead id="p-head"></thead>
+        <tbody id="p-body"></tbody>
+      </table>
+    </div>
+    <div class="d-flex gap-2">
+      <button id="confirm-btn" class="btn btn-primary" disabled>
+        Confirm and ingest
+      </button>
+      <button id="cancel-btn" class="btn btn-outline-secondary">Cancel</button>
+    </div>
   </div>
 </div>
+
+<div id="done" class="alert alert-success mt-3 d-none" role="status"></div>
 {% endblock %} {% block scripts %}
 <script src="{{ url_for('static', filename='upload.js') }}"></script>
 {% endblock %}

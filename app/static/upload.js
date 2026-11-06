@@ -1,13 +1,16 @@
 (() => {
   const ALLOWED = ["csv", "json", "txt"];
   const MAX_BYTES = Number(document.body.dataset.maxMb) * 1024 * 1024;
+  const $ = (id) => document.getElementById(id);
 
-  const zone = document.getElementById("dropzone");
-  const input = document.getElementById("file-input");
-  const wrap = document.getElementById("progress-wrap");
-  const bar = document.getElementById("progress-bar");
-  const alertBox = document.getElementById("alert");
-  const result = document.getElementById("result");
+  const zone = $("dropzone"),
+    input = $("file-input");
+  const wrap = $("progress-wrap"),
+    bar = $("progress-bar");
+  const alertBox = $("alert"),
+    preview = $("preview"),
+    done = $("done");
+  let currentId = null;
 
   const fmtSize = (n) =>
     n < 1024
@@ -24,59 +27,146 @@
 
   function reset() {
     alertBox.classList.add("d-none");
-    result.classList.add("d-none");
+    preview.classList.add("d-none");
+    done.classList.add("d-none");
     bar.style.width = "0%";
     bar.textContent = "0%";
   }
 
-  function upload(file) {
+  async function discard() {
+    if (!currentId) return;
+    const id = currentId;
+    currentId = null;
+    try {
+      await fetch(`/api/uploads/${id}`, { method: "DELETE" });
+    } catch (_) {}
+  }
+
+  // All log content goes through textContent: the files contain attack payloads.
+  function cell(tag, text) {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    if (tag === "td") el.title = text;
+    return el;
+  }
+
+  function renderPreview(p) {
+    $("p-name").textContent = p.filename;
+    $("p-summary").textContent =
+      `${p.total_records.toLocaleString()} records, showing the first ${p.rows.length}`;
+    $("p-note").textContent = p.note || "";
+    $("p-note").classList.toggle("d-none", !p.note);
+
+    const errs = $("p-errors");
+    errs.replaceChildren(
+      ...p.errors.map((m) => {
+        const li = document.createElement("li");
+        li.textContent = m;
+        return li;
+      }),
+    );
+    $("p-errors-wrap").classList.toggle("d-none", p.errors.length === 0);
+
+    const head = $("p-head"),
+      body = $("p-body");
+    head.replaceChildren();
+    body.replaceChildren();
+    if (p.rows.length) {
+      const hr = document.createElement("tr");
+      p.columns.forEach((c) => hr.appendChild(cell("th", c)));
+      head.appendChild(hr);
+      p.rows.forEach((r) => {
+        const tr = document.createElement("tr");
+        r.forEach((v) => tr.appendChild(cell("td", v)));
+        body.appendChild(tr);
+      });
+    }
+    $("confirm-btn").disabled = !p.valid;
+    wrap.classList.add("d-none");
+    preview.classList.remove("d-none");
+  }
+
+  async function loadPreview(id) {
+    try {
+      const res = await fetch(`/api/uploads/${id}/preview`);
+      const body = await res.json();
+      if (!res.ok) return showError(body.error || "Could not read the file.");
+      renderPreview(body);
+    } catch (_) {
+      showError("Network error while reading the preview.");
+    }
+  }
+
+  async function upload(file) {
+    await discard();
     reset();
     const ext = file.name.includes(".")
       ? file.name.split(".").pop().toLowerCase()
       : "";
-    if (!ALLOWED.includes(ext)) {
+    if (!ALLOWED.includes(ext))
       return showError(
         `Unsupported file type '.${ext}'. Allowed: .csv, .json, .txt.`,
       );
-    }
     if (file.size === 0) return showError("The file is empty.");
-    if (file.size > MAX_BYTES) {
+    if (file.size > MAX_BYTES)
       return showError(
         `File too large (${fmtSize(file.size)}). Maximum is ${fmtSize(MAX_BYTES)}.`,
       );
-    }
 
     const data = new FormData();
     data.append("file", file);
     const xhr = new XMLHttpRequest();
     xhr.open("POST", "/api/uploads");
-
     xhr.upload.onprogress = (e) => {
       if (!e.lengthComputable) return;
       const pct = Math.round((e.loaded / e.total) * 100);
       bar.style.width = pct + "%";
       bar.textContent = pct + "%";
     };
-
     xhr.onload = () => {
       let body = {};
       try {
         body = JSON.parse(xhr.responseText);
       } catch (_) {}
       if (xhr.status === 201) {
-        document.getElementById("r-name").textContent = body.filename;
-        document.getElementById("r-size").textContent = fmtSize(body.size);
-        document.getElementById("r-id").textContent = body.upload_id;
-        result.classList.remove("d-none");
+        currentId = body.upload_id;
+        loadPreview(currentId);
       } else {
         showError(body.error || `Upload failed (HTTP ${xhr.status}).`);
       }
     };
     xhr.onerror = () => showError("Network error. Is the server reachable?");
-
     wrap.classList.remove("d-none");
     xhr.send(data);
   }
+
+  $("confirm-btn").addEventListener("click", async () => {
+    const btn = $("confirm-btn");
+    btn.disabled = true;
+    try {
+      const res = await fetch(`/api/uploads/${currentId}/confirm`, {
+        method: "POST",
+      });
+      const body = await res.json().catch(() => ({}));
+      if (res.ok) {
+        currentId = null;
+        preview.classList.add("d-none");
+        done.textContent = `${body.filename} was sent to ingestion (${body.expected_events.toLocaleString()} records expected). Upload ID: ${body.upload_id}`;
+        done.classList.remove("d-none");
+      } else {
+        showError(body.error || `Confirmation failed (HTTP ${res.status}).`);
+        btn.disabled = false;
+      }
+    } catch (_) {
+      showError("Network error while confirming.");
+      btn.disabled = false;
+    }
+  });
+
+  $("cancel-btn").addEventListener("click", async () => {
+    await discard();
+    reset();
+  });
 
   zone.addEventListener("click", () => input.click());
   zone.addEventListener("keydown", (e) => {
