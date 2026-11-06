@@ -1,0 +1,67 @@
+{% extends "base.html" %} {% block title %}Upload logs{% endblock %} {% block
+head %}
+<style>
+  #dropzone {
+    border: 2px dashed var(--bs-border-color);
+    border-radius: 0.75rem;
+    padding: 3rem 1rem;
+    text-align: center;
+    cursor: pointer;
+    transition:
+      background 0.15s,
+      border-color 0.15s;
+  }
+  #dropzone.dragover {
+    border-color: var(--bs-primary);
+    background: var(--bs-primary-bg-subtle);
+  }
+</style>
+{% endblock %} {% block content %}
+<h1 class="h3 mb-3">Upload a log file</h1>
+<p class="text-secondary">
+  Accepted formats: {{ allowed|map('upper')|join(', ') }}. Maximum size: {{
+  max_mb }} MB.
+</p>
+
+<div
+  id="dropzone"
+  tabindex="0"
+  role="button"
+  aria-label="Drop a log file here or click to browse"
+>
+  <div class="fs-5">Drag and drop a file here</div>
+  <div class="text-secondary">or click to browse</div>
+  <input id="file-input" type="file" accept=".csv,.json,.txt" hidden />
+</div>
+
+<div
+  id="progress-wrap"
+  class="progress mt-3 d-none"
+  role="progressbar"
+  aria-label="Upload progress"
+>
+  <div id="progress-bar" class="progress-bar" style="width: 0%">0%</div>
+</div>
+
+<div id="alert" class="alert alert-danger mt-3 d-none" role="alert"></div>
+
+<div id="result" class="card mt-3 d-none">
+  <div class="card-body">
+    <h2 class="h5 card-title">File received</h2>
+    <dl class="row mb-3">
+      <dt class="col-sm-3">File</dt>
+      <dd class="col-sm-9" id="r-name"></dd>
+      <dt class="col-sm-3">Size</dt>
+      <dd class="col-sm-9" id="r-size"></dd>
+      <dt class="col-sm-3">Upload ID</dt>
+      <dd class="col-sm-9"><code id="r-id"></code></dd>
+    </dl>
+    <p class="text-secondary mb-0">
+      The file is staged and has not been ingested yet. The preview and
+      validation step comes next.
+    </p>
+  </div>
+</div>
+{% endblock %} {% block scripts %}
+<script src="{{ url_for('static', filename='upload.js') }}"></script>
+{% endblock %}
