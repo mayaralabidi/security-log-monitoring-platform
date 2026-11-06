@@ -11,6 +11,8 @@ from flask import Flask, jsonify, redirect, render_template, request, url_for
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.utils import secure_filename
 
+from db import uploads
+from pymongo.errors import PyMongoError
 from status import status_for, statuses
 from validation import validate
 
@@ -62,7 +64,6 @@ def ingest(path, result):
     """
     tmp_dir = INGEST / ".tmp"
     tmp_dir.mkdir(parents=True, exist_ok=True)
-    META.mkdir(parents=True, exist_ok=True)
     upload_id, _, name = path.name.partition("__")
     tmp = tmp_dir / path.name
 
@@ -73,14 +74,18 @@ def ingest(path, result):
     else:
         shutil.copyfile(path, tmp)
 
-    (META / f"{upload_id}.json").write_text(json.dumps({
-        "upload_id": upload_id,
-        "filename": name,
-        "ext": result["ext"],
-        "expected_events": result["total_records"],
-        "size": path.stat().st_size,
-        "confirmed_at": datetime.now(timezone.utc).isoformat(),
-    }))
+    try:
+        uploads().replace_one({"upload_id": upload_id}, {
+            "upload_id": upload_id,
+            "filename": name,
+            "ext": result["ext"],
+            "expected_events": result["total_records"],
+            "size": path.stat().st_size,
+            "confirmed_at": datetime.now(timezone.utc),
+        }, upsert=True)
+    except PyMongoError:
+        tmp.unlink(missing_ok=True)
+        raise
     os.replace(tmp, INGEST / path.name)  # atomic: same filesystem
     path.unlink()
     return upload_id, name
@@ -144,7 +149,10 @@ def confirm_upload(upload_id):
     result = validate(path, path.suffix[1:].lower())  # never trust the client
     if not result["valid"]:
         return error("The file did not pass validation.", 422, errors=result["errors"])
-    uid, name = ingest(path, result)
+    try:
+        uid, name = ingest(path, result)
+    except PyMongoError:
+        return error("The metadata database is unavailable. Nothing was ingested; try again.", 503)
     return jsonify(upload_id=uid, filename=name, expected_events=result["total_records"])
 
 

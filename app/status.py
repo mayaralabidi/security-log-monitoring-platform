@@ -4,10 +4,10 @@ import os
 import time
 import urllib.request
 from datetime import datetime
-from pathlib import Path
+
+from db import uploads
 
 ES_URL = os.getenv("ES_URL", "http://elasticsearch:9200").rstrip("/")
-META = Path(os.getenv("SHARED_DIR", "/shared")) / "meta"
 STALL_SECONDS = int(os.getenv("STALL_SECONDS", "60"))
 STARTUP_SECONDS = int(os.getenv("STARTUP_SECONDS", "180"))
 
@@ -48,13 +48,10 @@ def es_counts(ids):
 
 def load_metas(limit=20):
     metas = []
-    for p in META.glob("*.json"):
-        try:
-            metas.append(json.loads(p.read_text()))
-        except (OSError, ValueError):
-            continue
-    metas.sort(key=lambda m: m.get("confirmed_at", ""), reverse=True)
-    return metas[:limit]
+    for d in uploads().find({}, {"_id": 0}).sort("confirmed_at", -1).limit(limit):
+        d["confirmed_at"] = d["confirmed_at"].isoformat()
+        metas.append(d)
+    return metas
 
 
 def _state(meta, indexed, rejected, now):
@@ -103,7 +100,6 @@ def statuses(limit=20):
 
 
 def status_for(upload_id):
-    meta_file = META / f"{upload_id}.json"
-    if not meta_file.exists():
+    if uploads().count_documents({"upload_id": upload_id}, limit=1) == 0:
         return None
     return next((s for s in statuses(limit=1000) if s["upload_id"] == upload_id), None)
