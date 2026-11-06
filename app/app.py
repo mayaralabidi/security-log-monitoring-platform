@@ -11,6 +11,7 @@ from flask import Flask, jsonify, redirect, render_template, request, url_for
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.utils import secure_filename
 
+from status import status_for, statuses
 from validation import validate
 
 SHARED = Path(os.getenv("SHARED_DIR", "/shared"))
@@ -153,3 +154,22 @@ def discard_upload(upload_id):
     if path is not None:
         path.unlink(missing_ok=True)
     return "", 204
+
+@app.get("/status")
+def status_page():
+    return render_template("status.html")
+
+
+@app.get("/api/uploads/status")
+def all_statuses():
+    return jsonify(uploads=statuses())
+
+
+@app.get("/api/uploads/<upload_id>/status")
+def one_status(upload_id):
+    if not ID_RE.fullmatch(upload_id):
+        return error("Invalid upload id.", 400)
+    st = status_for(upload_id)
+    if st is None:
+        return error("No ingestion found for this upload id.", 404)
+    return jsonify(st)
