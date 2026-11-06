@@ -1,28 +1,88 @@
+import json
 import os
+import re
+import shutil
+import time
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 from flask import Flask, jsonify, redirect, render_template, request, url_for
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.utils import secure_filename
 
+from validation import validate
+
 SHARED = Path(os.getenv("SHARED_DIR", "/shared"))
 STAGING = SHARED / "staging"
+INGEST = SHARED / "ingest"
+META = SHARED / "meta"
 ALLOWED_EXT = {"csv", "json", "txt"}
 MAX_MB = int(os.getenv("MAX_UPLOAD_MB", "50"))
+STALE_SECONDS = 24 * 3600
+ID_RE = re.compile(r"^[0-9a-f]{12}$")
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = MAX_MB * 1024 * 1024
 app.config["TEMPLATES_AUTO_RELOAD"] = True
 
 
-def error(message, status):
-    return jsonify(error=message), status
+def error(message, status, **extra):
+    return jsonify(error=message, **extra), status
 
 
 @app.errorhandler(RequestEntityTooLarge)
 def too_large(_):
     return error(f"File too large. Maximum size is {MAX_MB} MB.", 413)
+
+
+def staged_file(upload_id):
+    """Return the staged file for an upload id, or None."""
+    if not ID_RE.fullmatch(upload_id):
+        return None
+    return next(STAGING.glob(f"{upload_id}__*"), None)
+
+
+def purge_stale():
+    cutoff = time.time() - STALE_SECONDS
+    for p in STAGING.glob("*__*"):
+        try:
+            if p.stat().st_mtime < cutoff:
+                p.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def ingest(path, result):
+    """staging -> ingest/.tmp -> atomic rename into ingest/.
+
+    Logstash only reads ingest/*.csv|json|txt (no recursion, no dotfiles), so a
+    half-written file is never picked up.
+    """
+    tmp_dir = INGEST / ".tmp"
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    META.mkdir(parents=True, exist_ok=True)
+    upload_id, _, name = path.name.partition("__")
+    tmp = tmp_dir / path.name
+
+    if result["is_array"]:
+        with open(path, encoding="utf-8") as src, open(tmp, "w", encoding="utf-8") as out:
+            for rec in json.load(src):
+                out.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    else:
+        shutil.copyfile(path, tmp)
+
+    (META / f"{upload_id}.json").write_text(json.dumps({
+        "upload_id": upload_id,
+        "filename": name,
+        "ext": result["ext"],
+        "expected_events": result["total_records"],
+        "size": path.stat().st_size,
+        "confirmed_at": datetime.now(timezone.utc).isoformat(),
+    }))
+    os.replace(tmp, INGEST / path.name)  # atomic: same filesystem
+    path.unlink()
+    return upload_id, name
 
 
 @app.get("/health")
@@ -52,8 +112,9 @@ def create_upload():
         allowed = ", ".join("." + e for e in sorted(ALLOWED_EXT))
         return error(f"Unsupported file type '.{ext}'. Allowed: {allowed}.", 415)
 
-    upload_id = uuid.uuid4().hex[:12]
     STAGING.mkdir(parents=True, exist_ok=True)
+    purge_stale()
+    upload_id = uuid.uuid4().hex[:12]
     dest = STAGING / f"{upload_id}__{name}"
     f.save(dest)
 
@@ -63,3 +124,32 @@ def create_upload():
         return error("The file is empty.", 400)
 
     return jsonify(upload_id=upload_id, filename=name, ext=ext, size=size), 201
+
+
+@app.get("/api/uploads/<upload_id>/preview")
+def preview_upload(upload_id):
+    path = staged_file(upload_id)
+    if path is None:
+        return error("Upload not found. It may have expired or already been processed.", 404)
+    result = validate(path, path.suffix[1:].lower())
+    return jsonify(upload_id=upload_id, filename=path.name.partition("__")[2], **result)
+
+
+@app.post("/api/uploads/<upload_id>/confirm")
+def confirm_upload(upload_id):
+    path = staged_file(upload_id)
+    if path is None:
+        return error("Upload not found or already processed.", 404)
+    result = validate(path, path.suffix[1:].lower())  # never trust the client
+    if not result["valid"]:
+        return error("The file did not pass validation.", 422, errors=result["errors"])
+    uid, name = ingest(path, result)
+    return jsonify(upload_id=uid, filename=name, expected_events=result["total_records"])
+
+
+@app.delete("/api/uploads/<upload_id>")
+def discard_upload(upload_id):
+    path = staged_file(upload_id)
+    if path is not None:
+        path.unlink(missing_ok=True)
+    return "", 204
