@@ -1,0 +1,32 @@
+{% extends "base.html" %} {% block title %}Ingestion status{% endblock %} {%
+block content %}
+<h1 class="h3 mb-3">Ingestion status</h1>
+<p class="text-secondary">
+  Events found in Elasticsearch for each upload, compared with the number of
+  records in the file. Updates every 2 seconds.
+</p>
+<div id="err" class="alert alert-warning d-none">
+  Cannot reach the server. Retrying…
+</div>
+<div class="table-responsive">
+  <table class="table align-middle">
+    <thead>
+      <tr>
+        <th>File</th>
+        <th>Upload ID</th>
+        <th>State</th>
+        <th style="width: 22%">Progress</th>
+        <th class="text-end">Indexed</th>
+        <th class="text-end">Rejected</th>
+        <th class="text-end">Expected</th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+</div>
+<p id="empty" class="text-secondary d-none">
+  No uploads yet. <a href="/upload">Upload a file</a>.
+</p>
+{% endblock %} {% block scripts %}
+<script src="{{ url_for('static', filename='status.js') }}"></script>
+{% endblock %}
