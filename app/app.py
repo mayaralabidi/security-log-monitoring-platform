@@ -13,7 +13,7 @@ from werkzeug.utils import secure_filename
 
 from db import uploads
 from pymongo.errors import PyMongoError
-from status import status_for, statuses
+from status import list_uploads, status_for
 from validation import validate
 
 SHARED = Path(os.getenv("SHARED_DIR", "/shared"))
@@ -168,9 +168,24 @@ def status_page():
     return render_template("status.html")
 
 
-@app.get("/api/uploads/status")
-def all_statuses():
-    return jsonify(uploads=statuses())
+@app.get("/api/uploads")
+def list_all():
+    def num(name, default):
+        try:
+            return int(request.args.get(name, default))
+        except ValueError:
+            return default
+    try:
+        return jsonify(list_uploads(
+            q=request.args.get("q", "").strip()[:100],
+            ext=request.args.get("ext", ""),
+            state=request.args.get("state", ""),
+            sort=request.args.get("sort", "date"),
+            order=request.args.get("order", "desc"),
+            page=num("page", 1),
+            per_page=num("per_page", 10)))
+    except PyMongoError:
+        return error("The metadata database is unavailable.", 503)
 
 
 @app.get("/api/uploads/<upload_id>/status")
