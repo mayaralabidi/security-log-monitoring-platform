@@ -95,4 +95,8 @@ document.querySelectorAll("[data-sort]").forEach(a => a.onclick = e => {
   const s = a.dataset.sort;
   go({sort: s, order: state.sort === s && state.order === "desc" ? "asc" : "desc", page: 1});
 });
+if (KEYS.some(k => state[k])) {  // record the search once per page open, not on sort or paging
+  const body = {}; KEYS.forEach(k => { if (state[k]) body[k] = state[k]; });
+  fetch("/api/v1/searches", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}).catch(() => {});
+}
 load();

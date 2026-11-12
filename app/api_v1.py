@@ -10,7 +10,7 @@ from elasticsearch import ApiError, Elasticsearch, TransportError
 from flask import Blueprint, Response, current_app, jsonify, request
 from pymongo.errors import PyMongoError
 
-from db import uploads
+from db import searches, uploads
 from status import list_uploads
 
 bp = Blueprint("api_v1", __name__, url_prefix="/api/v1")
@@ -264,3 +264,63 @@ def stats():
         logs_per_hour={"window_hours": hours, "interval": interval,
                        "buckets": [{"t": b["key_as_string"], "count": b["doc_count"]}
                                    for b in a["window"]["h"]["buckets"]]})
+
+
+FILTER_KEYS = ("q", "level", "service", "from", "to")
+
+
+def clean_filters(data):
+    """Allowlist keys, check types and values. Anything else is rejected, never stored."""
+    if not isinstance(data, dict):
+        raise BadParam("Expected a JSON object.")
+    unknown = set(data) - set(FILTER_KEYS)
+    if unknown:
+        raise BadParam("Unknown filter: " + ", ".join(sorted(map(str, unknown))) + ".")
+    out = {}
+    for k in FILTER_KEYS:
+        v = data.get(k)
+        if v in (None, ""):
+            continue
+        if not isinstance(v, str):
+            raise BadParam(f"'{k}' must be a string.")
+        v = v.strip()
+        if k == "q" and len(v) > 200:
+            raise BadParam("'q' is limited to 200 characters.")
+        if k == "level":
+            v = v.upper()
+            if v not in LEVELS:
+                raise BadParam(f"'level' must be one of: {', '.join(LEVELS)}.")
+        if k == "service":
+            v = v.lower()
+            if v not in SERVICES:
+                raise BadParam(f"'service' must be one of: {', '.join(SERVICES)}.")
+        if k in ("from", "to"):
+            try:
+                datetime.fromisoformat(v.replace("Z", "+00:00"))
+            except ValueError:
+                raise BadParam(f"'{k}' must be an ISO date.")
+            if len(v) > 40:
+                raise BadParam(f"'{k}' is too long.")
+        if v:
+            out[k] = v
+    return out
+
+
+@bp.post("/searches")
+def save_search():
+    f = clean_filters(request.get_json(silent=True))
+    if not f:
+        raise BadParam("Nothing to save: no filter given.")
+    col = searches()
+    last = col.find_one(sort=[("$natural", -1)])
+    if last and last.get("filters") == f:
+        return jsonify(saved=False), 200
+    col.insert_one({"filters": f, "created_at": datetime.now(timezone.utc)})
+    return jsonify(saved=True), 201
+
+
+@bp.get("/searches")
+def list_searches():
+    limit = num("limit", 20, hi=100)
+    docs = searches().find({}, {"_id": 0}).sort("$natural", -1).limit(limit)
+    return jsonify(searches=[{"filters": d["filters"], "created_at": d["created_at"].isoformat()} for d in docs])
