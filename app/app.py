@@ -101,7 +101,7 @@ def health():
 
 @app.get("/")
 def index():
-    return redirect(url_for("upload_page"))
+    return render_template("home.html")
 
 
 @app.get("/upload")
