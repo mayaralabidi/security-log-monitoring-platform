@@ -1,11 +1,13 @@
 """REST API v1 (read-only): /logs, /logs/<id>, /files, /stats."""
+import csv
+import io
 import math
 import os
 import re
 from datetime import datetime, timezone
 
 from elasticsearch import ApiError, Elasticsearch, TransportError
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, Response, current_app, jsonify, request
 from pymongo.errors import PyMongoError
 
 from db import uploads
@@ -147,6 +149,52 @@ def logs():
     total = resp["hits"]["total"]["value"]
     return jsonify(total=total, page=page, per_page=per, pages=max(1, math.ceil(total / per)),
                    took_ms=resp["took"], logs=[row(h) for h in resp["hits"]["hits"]])
+
+
+EXPORT_MAX = 10000
+EXPORT_COLS = ["time", "level", "service", "event", "outcome", "ip", "country", "user", "message"]
+
+
+def safe_cell(v):
+    """Neutralise CSV/formula injection: Excel runs cells starting with = + - @ (or tab/CR)."""
+    if v is None:
+        return ""
+    v = str(v)
+    return "'" + v if v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
+
+
+@bp.get("/logs/export.csv")
+def export_csv():
+    query = build_query()  # same validated filters as /logs
+    sort = request.args.get("sort", "time")
+    if sort not in SORTS:
+        raise BadParam(f"'sort' must be one of: {', '.join(SORTS)}.")
+    order = request.args.get("order", "desc").lower()
+    if order not in ("asc", "desc"):
+        raise BadParam("'order' must be asc or desc.")
+    sort_spec = [{SORTS[sort]: {"order": order}}, {"@timestamp": {"order": "desc"}}]
+
+    # Fetch before streaming so an ES failure returns a clean 503, not a broken file.
+    rows, after = [], None
+    while len(rows) < EXPORT_MAX:
+        kw = {"search_after": after} if after else {}
+        resp = es().search(index=INDEX, query=query, sort=sort_spec + [{"_doc": "asc"}],
+                           size=min(1000, EXPORT_MAX - len(rows)), **kw)
+        hits = resp["hits"]["hits"]
+        if not hits:
+            break
+        rows.extend(row(h) for h in hits)
+        after = hits[-1]["sort"]
+
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(EXPORT_COLS)
+    for r in rows:
+        w.writerow([safe_cell(r.get(c)) for c in EXPORT_COLS])
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    return Response("\ufeff" + buf.getvalue(), mimetype="text/csv; charset=utf-8", headers={
+        "Content-Disposition": f'attachment; filename="logs-{stamp}.csv"',
+        "X-Export-Rows": str(len(rows)), "X-Export-Truncated": str(len(rows) >= EXPORT_MAX).lower()})
 
 
 @bp.get("/logs/<log_id>")
