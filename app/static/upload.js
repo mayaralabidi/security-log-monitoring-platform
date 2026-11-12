@@ -52,6 +52,7 @@
 
   function renderPreview(p) {
     $("p-name").textContent = p.filename;
+    $("p-format").textContent = "Format detected: " + String(p.ext || "").toUpperCase();
     $("p-summary").textContent =
       `${p.total_records.toLocaleString()} records, showing the first ${p.rows.length}`;
     $("p-note").textContent = p.note || "";
@@ -146,6 +147,8 @@
     try {
       const res = await fetch(`/api/uploads/${currentId}/confirm`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ source: $("source").value, tag: $("tag").value }),
       });
       const body = await res.json().catch(() => ({}));
       if (res.ok) {
@@ -156,6 +159,8 @@
         const a = document.createElement("a");
         a.href = "/status"; a.className = "alert-link ms-2"; a.textContent = "Track progress";
         done.appendChild(a);
+        $("tag").value = "";
+        loadRecent();
       } else {
         showError(body.error || `Confirmation failed (HTTP ${res.status}).`);
         btn.disabled = false;
@@ -171,7 +176,47 @@
     reset();
   });
 
+  const BADGE = { done: "success", processing: "warning", uploaded: "secondary", failed: "danger", unknown: "dark" };
+  let timer = null;
+  async function loadRecent() {
+    clearTimeout(timer);
+    try {
+      const res = await fetch("/api/v1/files?per_page=5");
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || "Request failed");
+      const tb = $("recent");
+      tb.replaceChildren();
+      if (!d.uploads.length) {
+        const tr = document.createElement("tr");
+        const td = cell("td", "No uploads yet.");
+        td.colSpan = 6;
+        tr.appendChild(td);
+        tb.appendChild(tr);
+      }
+      d.uploads.forEach((u) => {
+        const tr = document.createElement("tr");
+        const st = document.createElement("td");
+        const b = document.createElement("span");
+        b.className = "badge text-bg-" + (BADGE[u.state] || "secondary");
+        b.textContent = u.state;
+        st.appendChild(b);
+        tr.append(
+          cell("td", u.filename),
+          cell("td", String(u.ext).toUpperCase()),
+          cell("td", String(u.confirmed_at).replace("T", " ").slice(0, 16)),
+          cell("td", fmtSize(u.size)),
+          cell("td", `${u.indexed} / ${u.expected}` + (u.rejected ? ` (${u.rejected} rejected)` : "")),
+          st,
+        );
+        tb.appendChild(tr);
+      });
+      if (d.uploads.some((u) => u.state === "uploaded" || u.state === "processing"))
+        timer = setTimeout(loadRecent, 5000);
+    } catch (_) {}
+  }
+
   zone.addEventListener("click", () => input.click());
+  loadRecent();
   zone.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();

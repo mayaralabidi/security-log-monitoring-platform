@@ -24,6 +24,8 @@ ALLOWED_EXT = {"csv", "json", "txt"}
 MAX_MB = int(os.getenv("MAX_UPLOAD_MB", "50"))
 STALE_SECONDS = 24 * 3600
 ID_RE = re.compile(r"^[0-9a-f]{12}$")
+SOURCES = {"authentication", "web_application", "other"}
+TAG_RE = re.compile(r"^[a-z0-9_-]{1,40}$")
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = MAX_MB * 1024 * 1024
@@ -59,7 +61,7 @@ def purge_stale():
             pass
 
 
-def ingest(path, result):
+def ingest(path, result, source="other", tag=""):
     """staging -> ingest/.tmp -> atomic rename into ingest/.
 
     Logstash only reads ingest/*.csv|json|txt (no recursion, no dotfiles), so a
@@ -85,6 +87,8 @@ def ingest(path, result):
             "expected_events": result["total_records"],
             "size": path.stat().st_size,
             "confirmed_at": datetime.now(timezone.utc),
+            "source": source,
+            "tag": tag,
         }, upsert=True)
     except PyMongoError:
         tmp.unlink(missing_ok=True)
@@ -149,11 +153,19 @@ def confirm_upload(upload_id):
     path = staged_file(upload_id)
     if path is None:
         return error("Upload not found or already processed.", 404)
+    opts = request.get_json(silent=True)
+    opts = opts if isinstance(opts, dict) else {}
+    source = str(opts.get("source") or "other")
+    tag = str(opts.get("tag") or "").strip().lower()
+    if source not in SOURCES:
+        return error("Invalid log source.", 400)
+    if tag and not TAG_RE.fullmatch(tag):
+        return error("Tag: 1 to 40 characters, only a-z, 0-9, '-' and '_'.", 400)
     result = validate(path, path.suffix[1:].lower())  # never trust the client
     if not result["valid"]:
         return error("The file did not pass validation.", 422, errors=result["errors"])
     try:
-        uid, name = ingest(path, result)
+        uid, name = ingest(path, result, source, tag)
     except PyMongoError:
         return error("The metadata database is unavailable. Nothing was ingested; try again.", 503)
     return jsonify(upload_id=uid, filename=name, expected_events=result["total_records"])
