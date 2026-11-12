@@ -62,7 +62,7 @@ services:
       - MONGO_URI=mongodb://${MONGO_USER}:${MONGO_PASSWORD}@mongodb:27017
       - REDIS_URL=redis://:${REDIS_PASSWORD}@redis:6379/0
       - SECRET_KEY=${FLASK_SECRET_KEY}
-    ports: ["5000:5000"]
+    ports: ["8000:8000"]
     volumes:
       - ./app:/app
       - ./shared:/shared
