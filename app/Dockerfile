@@ -3,4 +3,5 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
-CMD ["gunicorn", "-k", "gevent", "-b", "0.0.0.0:5000", "--reload", "app:app"]
+EXPOSE 8000
+CMD ["gunicorn", "-k", "gevent", "-b", "0.0.0.0:8000", "--reload", "app:app"]
