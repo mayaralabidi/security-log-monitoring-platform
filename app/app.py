@@ -181,6 +181,11 @@ def results_page():
     return render_template("results.html")
 
 
+@app.get("/history")
+def history_page():
+    return render_template("history.html")
+
+
 @app.get("/api/uploads")
 def list_all():
     def num(name, default):
