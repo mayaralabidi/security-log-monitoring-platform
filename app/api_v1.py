@@ -324,3 +324,20 @@ def list_searches():
     limit = num("limit", 20, hi=100)
     docs = searches().find({}, {"_id": 0}).sort("$natural", -1).limit(limit)
     return jsonify(searches=[{"filters": d["filters"], "created_at": d["created_at"].isoformat()} for d in docs])
+
+
+@bp.get("/health")
+def deps_health():
+    """Dependency check used by the footer. Details are never returned, only up/down."""
+    svc = {}
+    try:
+        svc["elasticsearch"] = "up" if es().ping() else "down"
+    except Exception:
+        svc["elasticsearch"] = "down"
+    try:
+        uploads().database.client.admin.command("ping")
+        svc["mongodb"] = "up"
+    except Exception:
+        svc["mongodb"] = "down"
+    ok = all(v == "up" for v in svc.values())
+    return jsonify(status="healthy" if ok else "degraded", services=svc), (200 if ok else 503)
