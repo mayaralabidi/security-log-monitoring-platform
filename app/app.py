@@ -29,6 +29,9 @@ app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = MAX_MB * 1024 * 1024
 app.config["TEMPLATES_AUTO_RELOAD"] = True
 
+from api_v1 import bp as api_v1  # noqa: E402
+app.register_blueprint(api_v1)
+
 
 def error(message, status, **extra):
     return jsonify(error=message, **extra), status
