@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Search logs{% endblock %}
+{% block content %}
+<h1 class="h3">Search logs</h1>
+<p class="text-secondary">Combine any filters. Times are in UTC.</p>
+<form id="f" method="get" action="/results" class="card card-body">
+  <div class="mb-3">
+    <label class="form-label" for="q">Keyword</label>
+    <input class="form-control" id="q" name="q" maxlength="200" placeholder="e.g. login failure">
+    <div class="form-text">Searches the message. Use "quotes" for an exact phrase.</div>
+  </div>
+  <div class="row g-3 mb-3">
+    <div class="col-md-3"><label class="form-label" for="level">Level</label>
+      <select class="form-select" id="level" name="level">
+        <option value="">All</option>
+        {% for l in ["DEBUG","INFO","WARNING","ERROR","CRITICAL"] %}<option>{{ l }}</option>{% endfor %}
+      </select></div>
+    <div class="col-md-3"><label class="form-label" for="service">Service</label>
+      <select class="form-select" id="service" name="service">
+        <option value="">All</option><option>auth</option><option>webapp</option>
+      </select></div>
+    <div class="col-md-3"><label class="form-label" for="from">From</label>
+      <input class="form-control" type="datetime-local" id="from" name="from"></div>
+    <div class="col-md-3"><label class="form-label" for="to">To</label>
+      <input class="form-control" type="datetime-local" id="to" name="to"></div>
+  </div>
+  <div class="d-flex gap-2">
+    <button class="btn btn-primary" type="submit">Search</button>
+    <button class="btn btn-outline-secondary" type="button" id="reset">Reset filters</button>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+  const f = document.getElementById("f");
+  const p = new URLSearchParams(location.search);
+  ["q", "level", "service", "from", "to"].forEach(k => { if (p.get(k)) f.elements[k].value = p.get(k); });
+  document.getElementById("reset").onclick = () => { [...f.elements].forEach(e => { if (e.name) e.value = ""; }); };
+</script>
+{% endblock %}

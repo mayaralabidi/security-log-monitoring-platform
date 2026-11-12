@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Search results{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start mb-2">
+  <div><h1 class="h3 mb-1">Search results</h1><div id="summary" class="text-secondary">Loading…</div></div>
+  <a class="btn btn-outline-secondary" id="edit" href="/search">Edit filters</a>
+</div>
+<div id="chips" class="d-flex flex-wrap gap-2 mb-3"></div>
+<div id="err" class="alert alert-danger d-none"></div>
+<div class="table-responsive">
+  <table class="table table-hover align-middle">
+    <thead><tr>
+      <th><a href="#" class="text-reset" data-sort="time">Time</a></th>
+      <th><a href="#" class="text-reset" data-sort="level">Level</a></th>
+      <th><a href="#" class="text-reset" data-sort="service">Service</a></th>
+      <th>Message</th><th>Actions</th>
+    </tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+</div>
+<nav><ul class="pagination" id="pager"></ul></nav>
+
+<div class="modal fade" id="detail" tabindex="-1"><div class="modal-dialog modal-lg"><div class="modal-content">
+  <div class="modal-header"><h2 class="modal-title h5">Log detail</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body"><dl class="row" id="fields"></dl>
+    <h3 class="h6">Raw line</h3><pre class="p-2 border rounded" id="raw" style="white-space:pre-wrap"></pre></div>
+</div></div></div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="/static/results.js"></script>
+{% endblock %}
