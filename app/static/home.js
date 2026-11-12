@@ -11,7 +11,7 @@ function drawChart(buckets) {
   if (chart) { chart.data.labels = labels; chart.data.datasets[0].data = data; chart.update(); return; }
   chart = new Chart($("chart"), {
     type: "bar",
-    data: {labels, datasets: [{label: "Logs", data, backgroundColor: "#20c997"}]},
+    data: {labels, datasets: [{label: "Logs", data, backgroundColor: "#14b8a6"}]},
     options: {maintainAspectRatio: false, plugins: {legend: {display: false}},
               scales: {x: {ticks: {maxTicksLimit: 8}}, y: {beginAtZero: true}}}
   });
@@ -50,5 +50,12 @@ async function refresh() {
     $("err").textContent = e.message; $("err").classList.remove("d-none");
   }
 }
+function themeColors() {
+  const st = getComputedStyle(document.body);
+  Chart.defaults.color = st.color;
+  Chart.defaults.borderColor = st.getPropertyValue("--bs-border-color");
+}
+themeColors();
+window.addEventListener("themechange", () => { themeColors(); if (chart) { chart.destroy(); chart = null; refresh(); } });
 refresh();
 setInterval(refresh, 30000);

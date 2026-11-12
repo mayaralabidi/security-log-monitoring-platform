@@ -1,0 +1,42 @@
+:root {
+  --bs-font-sans-serif: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --bs-font-monospace: "IBM Plex Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --bs-primary: #0f766e; --bs-primary-rgb: 15, 118, 110;
+}
+[data-bs-theme=light] {
+  --bs-body-bg: #f3f4f6; --bs-body-color: #111827; --bs-secondary-color: #4b5563;
+  --bs-border-color: #e5e7eb; --bs-primary-bg-subtle: #ccfbf1;
+  --bs-link-color-rgb: 15, 118, 110; --bs-link-hover-color-rgb: 11, 90, 84;
+}
+[data-bs-theme=dark] {
+  --bs-body-bg: #0e1424; --bs-body-color: #e5e7eb; --bs-secondary-color: #9ca3af;
+  --bs-border-color: #2a3345; --bs-primary-bg-subtle: #0b3b37;
+  --bs-link-color-rgb: 45, 212, 191; --bs-link-hover-color-rgb: 94, 234, 212;
+}
+.card { --bs-card-border-radius: .75rem; }
+[data-bs-theme=light] .card { --bs-card-bg: #fff; --bs-card-border-color: #e5e7eb; }
+[data-bs-theme=dark] .card { --bs-card-bg: #151b2b; --bs-card-border-color: #2a3345; }
+[data-bs-theme=light] .form-control, [data-bs-theme=light] .form-select { border-color: #9ca3af; }
+
+.btn-primary { --bs-btn-bg: #0f766e; --bs-btn-border-color: #0f766e; --bs-btn-hover-bg: #0d625c;
+  --bs-btn-hover-border-color: #0d625c; --bs-btn-active-bg: #0b5a54; --bs-btn-active-border-color: #0b5a54;
+  --bs-btn-disabled-bg: #0f766e; --bs-btn-disabled-border-color: #0f766e; }
+.btn-outline-primary { --bs-btn-color: #0f766e; --bs-btn-border-color: #0f766e; --bs-btn-hover-bg: #0f766e;
+  --bs-btn-hover-border-color: #0f766e; --bs-btn-active-bg: #0f766e; --bs-btn-active-border-color: #0f766e; }
+[data-bs-theme=dark] .btn-outline-primary { --bs-btn-color: #2dd4bf; }
+
+/* Level badges: CRITICAL red, ERROR orange, WARNING yellow, INFO gray (as in the wireframes) */
+.badge.text-bg-danger    { background-color: #fee2e2 !important; color: #991b1b !important; }
+.badge.text-bg-warning   { background-color: #ffedd5 !important; color: #9a3412 !important; }
+.badge.text-bg-info      { background-color: #fef3c7 !important; color: #92400e !important; }
+.badge.text-bg-secondary, .badge.text-bg-dark { background-color: #e5e7eb !important; color: #374151 !important; }
+.badge.text-bg-success   { background-color: #d1fae5 !important; color: #065f46 !important; }
+.badge { font-weight: 600; }
+
+.slm-nav { background: #111827; border-bottom: 1px solid #1f2937; padding: 0; }
+.slm-nav .navbar-brand { color: #fff; font-weight: 600; }
+.slm-nav .nav-link { color: #d1d5db; padding: 1rem .75rem; border-bottom: 3px solid transparent; }
+.slm-nav .nav-link:hover { color: #fff; }
+.slm-nav .nav-link.active { color: #fff; border-bottom-color: #2dd4bf; }
+.slm-crumbs { font-size: .875rem; color: var(--bs-secondary-color); }
+.slm-foot { border-top: 1px solid var(--bs-border-color); color: var(--bs-secondary-color); font-size: .875rem; }
