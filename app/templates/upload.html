@@ -53,7 +53,7 @@ head %}
 
 <div id="preview" class="card mt-3 d-none">
   <div class="card-body">
-    <h2 class="h5 card-title">Preview: <span id="p-name"></span></h2>
+    <h2 class="h5 card-title">Preview: <span id="p-name"></span> <span id="p-format" class="badge text-bg-success ms-2"></span></h2>
     <p class="text-secondary mb-2" id="p-summary"></p>
     <p class="small text-info d-none" id="p-note"></p>
     <div id="p-errors-wrap" class="alert alert-danger d-none">
@@ -66,6 +66,21 @@ head %}
         <tbody id="p-body"></tbody>
       </table>
     </div>
+    <div class="row g-3 mb-3">
+      <div class="col-md-6">
+        <label class="form-label" for="source">Log source</label>
+        <select id="source" class="form-select">
+          <option value="authentication">Authentication</option>
+          <option value="web_application">Web application</option>
+          <option value="other" selected>Other</option>
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label" for="tag">Tag (optional)</label>
+        <input id="tag" class="form-control" maxlength="40" placeholder="e.g. incident-nov-12">
+        <div class="form-text">a-z, 0-9, "-" and "_" only.</div>
+      </div>
+    </div>
     <div class="d-flex gap-2">
       <button id="confirm-btn" class="btn btn-primary" disabled>
         Confirm and ingest
@@ -76,6 +91,18 @@ head %}
 </div>
 
 <div id="done" class="alert alert-success mt-3 d-none" role="status"></div>
+
+<div class="card mt-4">
+  <div class="card-body">
+    <div class="d-flex justify-content-between"><h2 class="h5 card-title">Recent uploads</h2><a href="/status">See all</a></div>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th>File</th><th>Format</th><th>Date (UTC)</th><th>Size</th><th>Logs</th><th>Status</th></tr></thead>
+        <tbody id="recent"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
 {% endblock %} {% block scripts %}
 <script src="{{ url_for('static', filename='upload.js') }}"></script>
 {% endblock %}
