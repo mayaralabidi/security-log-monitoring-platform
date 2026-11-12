@@ -30,6 +30,7 @@ async function load() {
   $("err").classList.add("d-none");
   $("summary").textContent = "Loading…";
   $("edit").href = "/search?" + qs();
+  $("export").href = "/api/v1/logs/export.csv?" + qs();
   const chips = $("chips"); chips.replaceChildren();
   KEYS.forEach(k => { if (state[k]) chips.append(el("span", "badge text-bg-secondary", k + ": " + state[k])); });
   let data;
