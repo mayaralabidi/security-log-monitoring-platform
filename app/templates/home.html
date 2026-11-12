@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Security overview{% endblock %}
+{% block content %}
+<h1 class="h3 mb-1">Security overview</h1>
+<p class="text-secondary" id="updated">Loading…</p>
+<div id="err" class="alert alert-danger d-none"></div>
+
+<div class="row g-3 mb-3" id="kpis">
+  <div class="col-6 col-lg-3"><div class="card card-body"><div class="fs-2 fw-semibold" id="k-total">–</div><div class="text-secondary">Logs indexed</div></div></div>
+  <div class="col-6 col-lg-3"><div class="card card-body"><div class="fs-2 fw-semibold" id="k-today">–</div><div class="text-secondary">Logs today (UTC)</div></div></div>
+  <div class="col-6 col-lg-3"><div class="card card-body"><div class="fs-2 fw-semibold" id="k-errors">–</div><div class="text-secondary">ERROR and CRITICAL logs</div></div></div>
+  <div class="col-6 col-lg-3"><div class="card card-body"><div class="fs-2 fw-semibold" id="k-files">–</div><div class="text-secondary">Files uploaded</div></div></div>
+  <div class="col-12 col-lg-3"><div class="card card-body"><div class="fs-2 fw-semibold" id="k-auth">–</div><div class="text-secondary">Authentication success rate</div></div></div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-8"><div class="card card-body">
+    <h2 class="h6">Logs per hour (last 24 h)</h2>
+    <div style="position:relative;height:260px"><canvas id="chart"></canvas></div>
+  </div></div>
+  <div class="col-lg-4"><div class="card card-body">
+    <h2 class="h6">Top failing IPs</h2>
+    <table class="table table-sm mb-0"><thead><tr><th>Source IP</th><th>Country</th><th class="text-end">Failures</th></tr></thead>
+    <tbody id="ips"></tbody></table>
+  </div></div>
+</div>
+
+<div class="card card-body mb-3">
+  <h2 class="h6">Latest logs</h2>
+  <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+    <thead><tr><th>Time (UTC)</th><th>Level</th><th>Service</th><th>Message</th></tr></thead>
+    <tbody id="latest"></tbody></table></div>
+</div>
+
+<div class="card card-body mb-4">
+  <h2 class="h6">Quick links</h2>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-primary" href="/upload">Upload a file</a>
+    <a class="btn btn-outline-secondary" href="/search">Search logs</a>
+    <a class="btn btn-outline-secondary" href="/history">Search history</a>
+    <a class="btn btn-outline-secondary" href="/status">Ingestion status</a>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="/static/home.js"></script>
+{% endblock %}
