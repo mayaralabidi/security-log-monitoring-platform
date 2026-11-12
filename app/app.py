@@ -171,6 +171,16 @@ def status_page():
     return render_template("status.html")
 
 
+@app.get("/search")
+def search_page():
+    return render_template("search.html")
+
+
+@app.get("/results")
+def results_page():
+    return render_template("results.html")
+
+
 @app.get("/api/uploads")
 def list_all():
     def num(name, default):
