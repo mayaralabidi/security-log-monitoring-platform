@@ -29,8 +29,44 @@
     tr.append(td(u.filename), td(code), td(badge), td(prog),
               td(fmt(u.indexed), "text-end"), td(fmt(u.rejected), "text-end"),
               td(fmt(u.expected), "text-end"),
-              td(new Date(u.confirmed_at).toLocaleString(), "text-nowrap small"));
+              td(new Date(u.confirmed_at).toLocaleString(), "text-nowrap small"), td(detailsBtn(u)));
     return tr;
+  }
+
+  function detailsBtn(u) {
+    const b = document.createElement("button");
+    b.className = "btn btn-sm btn-outline-primary";
+    b.textContent = "Details";
+    b.onclick = () => showDetails(u.upload_id, u.filename);
+    return b;
+  }
+
+  async function showDetails(id, name) {
+    $("d-title").textContent = name;
+    $("d-note").textContent = "Loading…";
+    $("d-head").replaceChildren();
+    $("d-body").replaceChildren();
+    bootstrap.Modal.getOrCreateInstance($("details")).show();
+    try {
+      const res = await fetch("/api/v1/files/" + encodeURIComponent(id) + "/preview");
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || "Request failed");
+      if (!d.available) { $("d-note").textContent = "No preview was stored for this upload (made before this feature)."; return; }
+      $("d-note").textContent = d.columns.length + " columns, first " + d.rows.length + " lines"
+        + (d.source ? " · source: " + d.source : "") + (d.tag ? " · tag: " + d.tag : "");
+      const hr = document.createElement("tr");
+      d.columns.forEach((c) => { const th = document.createElement("th"); th.textContent = c; hr.appendChild(th); });
+      $("d-head").appendChild(hr);
+      d.rows.forEach((r) => {
+        const tr = document.createElement("tr");
+        r.forEach((v) => {
+          const c = document.createElement("td");
+          c.textContent = v; c.title = v; c.className = "text-truncate"; c.style.maxWidth = "220px";
+          tr.appendChild(c);
+        });
+        $("d-body").appendChild(tr);
+      });
+    } catch (e) { $("d-note").textContent = e.message; }
   }
 
   function params() {

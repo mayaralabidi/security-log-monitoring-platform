@@ -61,6 +61,13 @@ def purge_stale():
             pass
 
 
+def make_preview(result):
+    """Columns and first lines kept in Mongo, so Details still works after the file is processed."""
+    cut = lambda v: str(v)[:300]
+    return {"columns": [cut(c) for c in result.get("columns", [])[:50]],
+            "rows": [[cut(v) for v in r[:50]] for r in result.get("rows", [])[:10]]}
+
+
 def ingest(path, result, source="other", tag=""):
     """staging -> ingest/.tmp -> atomic rename into ingest/.
 
@@ -89,6 +96,7 @@ def ingest(path, result, source="other", tag=""):
             "confirmed_at": datetime.now(timezone.utc),
             "source": source,
             "tag": tag,
+            "preview": make_preview(result),
         }, upsert=True)
     except PyMongoError:
         tmp.unlink(missing_ok=True)

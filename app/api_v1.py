@@ -222,6 +222,24 @@ def files():
         per_page=num("per_page", 10, hi=MAX_PER_PAGE)))
 
 
+UPLOAD_RE = re.compile(r"^[0-9a-f]{12}$")
+
+
+@bp.get("/files/<upload_id>/preview")
+def file_preview(upload_id):
+    if not UPLOAD_RE.fullmatch(upload_id):
+        raise BadParam("Invalid upload id.")
+    doc = uploads().find_one({"upload_id": upload_id}, {
+        "_id": 0, "filename": 1, "ext": 1, "source": 1, "tag": 1, "expected_events": 1, "preview": 1})
+    if doc is None:
+        return err("Upload not found.", 404)
+    pv = doc.get("preview")
+    return jsonify(upload_id=upload_id, filename=doc.get("filename"), ext=doc.get("ext"),
+                   source=doc.get("source"), tag=doc.get("tag"), expected=doc.get("expected_events"),
+                   available=pv is not None, columns=(pv or {}).get("columns", []),
+                   rows=(pv or {}).get("rows", []))
+
+
 @bp.get("/stats")
 def stats():
     hours = num("hours", 24, hi=720)
