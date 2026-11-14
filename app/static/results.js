@@ -26,25 +26,36 @@ function go(changes) {
   load();
 }
 
+let ctrl = null;
 async function load() {
   $("err").classList.add("d-none");
-  $("summary").textContent = "Loading…";
+  if (!$("rows").children.length) $("summary").textContent = "Loading…";
   $("edit").href = "/search?" + qs();
-  $("export").href = "/api/v1/logs/export.csv?" + qs();
+  $("export").href = "/api/v1/logs/export.csv?" + qs({live: 1});
   const chips = $("chips"); chips.replaceChildren();
   KEYS.forEach(k => { if (state[k]) chips.append(el("span", "badge text-bg-secondary", k + ": " + state[k])); });
   let data;
+  if (ctrl) ctrl.abort();
+  ctrl = new AbortController();
   try {
-    const r = await fetch("/api/v1/logs?" + qs({per_page: 50}));
+    const r = await fetch("/api/v1/logs?" + qs({per_page: 50, live: 1}), {signal: ctrl.signal});
     data = await r.json();
     if (!r.ok) throw new Error(data.error || "Request failed");
   } catch (e) {
+    if (e.name === "AbortError") return;
     $("rows").replaceChildren(); $("pager").replaceChildren();
     $("summary").textContent = "";
     $("err").textContent = e.message; $("err").classList.remove("d-none");
     return;
   }
   $("summary").textContent = data.total.toLocaleString() + " logs in " + data.took_ms + " ms";
+  const dym = $("dym"); dym.replaceChildren(); dym.classList.add("d-none");
+  if (data.did_you_mean) {
+    const a = el("a", "", data.did_you_mean); a.href = "#";
+    a.onclick = e => { e.preventDefault(); go({q: data.did_you_mean, page: 1}); };
+    dym.append(el("span", "text-secondary", "Did you mean: "), a, el("span", "text-secondary", " ?"));
+    dym.classList.remove("d-none");
+  }
   const tb = $("rows"); tb.replaceChildren();
   if (!data.logs.length) { const tr = el("tr"); const td = el("td", "text-secondary", "No logs match these filters."); td.colSpan = 5; tr.append(td); tb.append(tr); }
   data.logs.forEach(l => {
@@ -99,4 +110,24 @@ if (KEYS.some(k => state[k])) {  // record the search once per page open, not on
   const body = {}; KEYS.forEach(k => { if (state[k]) body[k] = state[k]; });
   fetch("/api/v1/searches", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}).catch(() => {});
 }
+const live = $("live");
+live.value = state.q || "";
+let tmr = null;
+function saveSearch() {
+  const body = {}; KEYS.forEach(k => { if (state[k]) body[k] = state[k]; });
+  if (Object.keys(body).length)
+    fetch("/api/v1/searches", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}).catch(() => {});
+}
+live.addEventListener("input", () => {
+  clearTimeout(tmr);
+  tmr = setTimeout(() => {
+    const v = live.value.trim();
+    if (v.length === 1) return;  // wait for at least 2 letters
+    go({q: v, page: 1});
+  }, 250);
+});
+live.addEventListener("keydown", e => {
+  if (e.key === "Enter") { e.preventDefault(); clearTimeout(tmr); go({q: live.value.trim(), page: 1}); saveSearch(); }
+});
+live.addEventListener("change", saveSearch);
 load();

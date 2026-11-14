@@ -1,6 +1,8 @@
 """REST API v1 (read-only): /logs, /logs/<id>, /files, /stats."""
 import csv
+import difflib
 import io
+import ipaddress
 import math
 import os
 import re
@@ -86,14 +88,101 @@ def date_arg(name):
     return d.isoformat()
 
 
+MAX_TOKENS = 10
+
+
+def tokens(q):
+    """Split the keyword box into (text, is_phrase). Quoted phrases stay exact."""
+    out = []
+    for m in re.finditer(r'"([^"]+)"|(\S+)', q):
+        if len(out) >= MAX_TOKENS:
+            break
+        text = m.group(1) if m.group(1) is not None else m.group(2).strip('"')
+        if text:
+            out.append((text, m.group(1) is not None))
+    return out
+
+
+def fuzzy_word(w):
+    """Only plain words of 4+ letters tolerate typos. IPs, ids and short words stay exact."""
+    return w.isalpha() and len(w) >= 4
+
+
+def closest(w):
+    """Known level or service closest to a (possibly mistyped) word, or None."""
+    lv = difflib.get_close_matches(w.upper(), LEVELS, n=1, cutoff=0.75)
+    if lv:
+        return ("level", lv[0])
+    sv = difflib.get_close_matches(w.lower(), SERVICES, n=1, cutoff=0.75)
+    if sv:
+        return ("service", sv[0])
+    return None
+
+
+def text_clauses(q, live=False):
+    clauses = []
+    toks = tokens(q)
+    for i, (text, phrase) in enumerate(toks):
+        if phrase:
+            clauses.append({"match_phrase": {"message": text}})
+            continue
+        should = []
+        if live and i == len(toks) - 1 and len(text) >= 2:
+            # the word still being typed also matches as a prefix
+            should.append({"match_phrase_prefix": {"message": {"query": text, "max_expansions": 20}}})
+            lv = [x for x in LEVELS if x.startswith(text.upper())]
+            sv = [x for x in SERVICES if x.startswith(text.lower())]
+            if lv:
+                should.append({"terms": {"log.level": lv}})
+            if sv:
+                should.append({"terms": {"service.name": sv}})
+        if fuzzy_word(text):
+            should.append({"match": {"message": {
+                "query": text, "fuzziness": "AUTO", "prefix_length": 1, "max_expansions": 20}}})
+            hit = closest(text)
+            if hit:
+                should.append({"term": {"log.level" if hit[0] == "level" else "service.name": hit[1]}})
+        else:
+            should.append({"match": {"message": {"query": text, "operator": "and"}}})
+            try:
+                ipaddress.ip_network(text, strict=False)
+                should.append({"term": {"source.ip": text}})
+            except ValueError:
+                pass
+        clauses.append({"bool": {"should": should, "minimum_should_match": 1}})
+    return clauses
+
+
+def did_you_mean(q, suggest):
+    """Corrected keyword string, or None when nothing looks mistyped."""
+    sugg = {}
+    for entry in (suggest or {}).get("s", []):
+        if entry.get("options"):
+            sugg[entry["text"]] = entry["options"][0]["text"]
+    out, changed = [], False
+    for text, phrase in tokens(q):
+        if phrase:
+            out.append('"' + text + '"')
+            continue
+        new = text
+        if fuzzy_word(text) and text.upper() not in LEVELS and text.lower() not in SERVICES:
+            hit = closest(text)
+            if hit:
+                new = hit[1].lower() if hit[0] == "level" else hit[1]
+            elif text.lower() in sugg:
+                new = sugg[text.lower()]
+        changed = changed or new != text
+        out.append(new)
+    return " ".join(out) if changed else None
+
+
 def build_query():
     q = request.args.get("q", "").strip()
     if len(q) > 200:
         raise BadParam("'q' is limited to 200 characters.")
     must, filt = [], []
     if q:
-        must.append({"simple_query_string": {
-            "query": q, "fields": ["message"], "default_operator": "and"}})
+        must.extend(text_clauses(q, request.args.get("live") == "1"))
     level = request.args.get("level", "").upper()
     if level:
         if level not in LEVELS:
@@ -143,12 +232,20 @@ def logs():
     per = num("per_page", 50, hi=MAX_PER_PAGE)
     if page * per > MAX_WINDOW:
         raise BadParam("Too deep. Narrow your filters instead of paging further.")
+    query = build_query()
+    q = request.args.get("q", "").strip()
+    kw = {}
+    words = [t.lower() for t, ph in tokens(q) if not ph and fuzzy_word(t)]
+    if words:
+        kw["suggest"] = {"s": {"text": " ".join(words),
+                               "term": {"field": "message", "suggest_mode": "missing", "size": 1}}}
     resp = es().search(
-        index=INDEX, query=build_query(), sort=[{SORTS[sort]: {"order": order}}],
-        from_=(page - 1) * per, size=per, track_total_hits=True)
+        index=INDEX, query=query, sort=[{SORTS[sort]: {"order": order}}],
+        from_=(page - 1) * per, size=per, track_total_hits=True, **kw)
     total = resp["hits"]["total"]["value"]
     return jsonify(total=total, page=page, per_page=per, pages=max(1, math.ceil(total / per)),
-                   took_ms=resp["took"], logs=[row(h) for h in resp["hits"]["hits"]])
+                   took_ms=resp["took"], did_you_mean=did_you_mean(q, resp.body.get("suggest")),
+                   logs=[row(h) for h in resp["hits"]["hits"]])
 
 
 EXPORT_MAX = 10000
