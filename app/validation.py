@@ -1,19 +1,54 @@
-"""Pre-ingestion validation of uploaded log files.
+"""Pre-ingestion validation and normalisation of uploaded log files.
 
-The rules mirror the Logstash pipelines in logstash/pipeline/, so a file
-accepted here parses there. Only the first PREVIEW_ROWS records are checked;
-a bad line further down is still caught by Logstash and lands in logs-errors.
+Block only when nothing useful can be done (empty file, unreadable, no timestamp,
+no recognisable structure). Everything else is a warning: columns are matched to
+our fields by name, missing ones are derived or left empty, and unparseable lines
+still go to Logstash, which stores them in logs-errors.
 """
 import csv
+import io
 import ipaddress
 import json
 import re
-from datetime import datetime
+from collections import Counter
+from datetime import datetime, timezone
 
 PREVIEW_ROWS = 10
+MAX_COLUMNS = 50
+CELL_MAX = 300
 COLUMNS = ["timestamp", "source_ip", "user", "action", "outcome",
            "status_code", "method", "path", "user_agent", "attack_type"]
-REQUIRED_JSON_KEYS = ("timestamp", "source_ip")
+
+ALIASES = {
+    "timestamp": ("timestamp", "time", "datetime", "date_time", "@timestamp", "ts", "date",
+                  "event_time", "created_at", "logged_at"),
+    "source_ip": ("source_ip", "src_ip", "srcip", "ip", "client_ip", "clientip", "remote_addr",
+                  "remote_ip", "source.ip", "source_address", "ip_address"),
+    "user": ("user", "username", "user_name", "user.name", "account", "uid"),
+    "action": ("action", "event", "event_type", "event_action", "event.action", "activity"),
+    "outcome": ("outcome", "result", "event_outcome", "event.outcome"),
+    "status_code": ("status_code", "status", "http_status", "response_code", "statuscode",
+                    "http.response.status_code"),
+    "method": ("method", "http_method", "request_method", "verb", "http.request.method"),
+    "path": ("path", "url", "uri", "request_path", "url.path", "endpoint"),
+    "user_agent": ("user_agent", "useragent", "agent", "ua", "user_agent.original"),
+    "attack_type": ("attack_type", "label", "attack", "threat", "category"),
+}
+_LOOKUP = {a: f for f, names in ALIASES.items() for a in names}
+IMPACT = {
+    "source_ip": "no map and no top failing IPs",
+    "user": "the user is shown empty",
+    "action": "derived from the method and path, or set to 'unknown'",
+    "outcome": "derived from the status code, or set to 'unknown'",
+    "status_code": "levels based on HTTP errors are not available",
+    "method": "left empty",
+    "path": "left empty",
+    "user_agent": "left empty",
+    "attack_type": "not needed, the level is computed from the other columns",
+}
+_OK = {"ok", "success", "succeeded", "successful", "accepted", "allowed", "pass", "passed", "granted"}
+_KO = {"fail", "failed", "failure", "denied", "rejected", "error", "blocked", "invalid", "refused"}
+_TS_FORMATS = ("%d/%m/%Y %H:%M:%S", "%Y/%m/%d %H:%M:%S", "%d-%m-%Y %H:%M:%S", "%d/%m/%Y %H:%M")
 
 _TS = (r"\d{4}-\d{2}-\d{2}[T ]\d{2}:?\d{2}(?::?\d{2}(?:[.,]\d+)?)?"
        r"(?:Z|[+-]\d{2}(?::?\d{2})?)?")
@@ -27,148 +62,322 @@ TXT_FORMAT = ('timestamp ip user METHOD path status "user agent" '
               'action=X outcome=Y label=Z')
 
 
-def _result(ext, rows, errors, total, note=None, is_array=False):
+def cut(v):
+    return str(v)[:CELL_MAX]
+
+
+def norm_name(s):
+    return re.sub(r"[\s\-]+", "_", str(s).strip().lower())
+
+
+def detect_mapping(names):
+    """Our field (or None) for each column name, in order. First match wins."""
+    used, fields = set(), []
+    for n in names:
+        f = _LOOKUP.get(norm_name(n))
+        if f and f not in used:
+            used.add(f)
+            fields.append(f)
+        else:
+            fields.append(None)
+    return fields
+
+
+def detect_delimiter(header_line):
+    counts = {d: header_line.count(d) for d in (",", ";", "\t", "|")}
+    best = max(counts, key=counts.get)
+    return best if counts[best] > 0 else ","
+
+
+def read_text(path):
+    """Decode as UTF-8, else Latin-1 with a warning. Returns (text, warning or None)."""
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    try:
+        return raw.decode("utf-8-sig"), None
+    except UnicodeDecodeError:
+        return raw.decode("latin-1"), ("The file is not UTF-8. It was read as Latin-1, "
+                                       "so some accented characters may differ.")
+
+
+def parse_ts(value):
+    """ISO 8601 UTC string, or None when the value is not a recognisable date."""
+    v = str(value if value is not None else "").strip()
+    if not v:
+        return None
+    dt = None
+    if re.fullmatch(r"\d{10}(\.\d+)?|\d{13}", v):
+        sec = float(v) / (1000 if len(v.split(".")[0]) == 13 else 1)
+        dt = datetime.fromtimestamp(sec, timezone.utc)
+    else:
+        try:
+            dt = datetime.fromisoformat(v.replace(",", ".").replace("Z", "+00:00"))
+        except ValueError:
+            for f in _TS_FORMATS:
+                try:
+                    dt = datetime.strptime(v, f)
+                    break
+                except ValueError:
+                    pass
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    dt = dt.astimezone(timezone.utc)
+    return dt.strftime("%Y-%m-%dT%H:%M:%S.") + f"{dt.microsecond // 1000:03d}Z"
+
+
+def canon_record(rec, stats):
+    """rec: {our field: raw value}. Returns all 10 fields as strings ('' = absent)."""
+    out = {c: ("" if rec.get(c) is None else str(rec.get(c)).strip()) for c in COLUMNS}
+    raw_ts = out["timestamp"]
+    iso = parse_ts(raw_ts)
+    if iso:
+        out["timestamp"] = iso
+    elif raw_ts:
+        stats["bad_timestamp"] += 1  # kept as is: Logstash rejects it into logs-errors
+    else:
+        stats["no_timestamp"] += 1
+    if out["source_ip"]:
+        try:
+            ipaddress.ip_address(out["source_ip"])
+        except ValueError:
+            stats["bad_ip"] += 1
+            out["source_ip"] = ""
+    if out["status_code"] and not re.fullmatch(r"\d{1,3}", out["status_code"]):
+        stats["bad_status"] += 1
+        out["status_code"] = ""
+    o = out["outcome"].lower()
+    if not o:
+        stats["derived_outcome"] += 1
+        o = ("success" if int(out["status_code"]) < 400 else "failure") if out["status_code"] else "unknown"
+    elif o in _OK:
+        o = "success"
+    elif o in _KO:
+        o = "failure"
+    out["outcome"] = o
+    if not out["action"]:
+        stats["derived_action"] += 1
+        out["action"] = "web_request" if (out["method"] or out["path"]) else "unknown"
+    if not out["attack_type"]:
+        out["attack_type"] = "unknown"
+    return {k: v.replace("\r", " ").replace("\n", " ") for k, v in out.items()}
+
+
+def flatten(obj, prefix="", depth=0):
+    out = {}
+    for k, v in obj.items():
+        key = f"{prefix}{k}"
+        if isinstance(v, dict) and depth < 3:
+            out.update(flatten(v, key + ".", depth + 1))
+        elif isinstance(v, (dict, list)):
+            out[key] = json.dumps(v, ensure_ascii=False)
+        else:
+            out[key] = "" if v is None else str(v)
+    return out
+
+
+def _result(ext, columns, rows, errors, warnings, total, mapping=None, note=None, is_array=False):
     if total == 0 and not errors:
         errors = ["The file contains no records."]
-    return {"valid": not errors, "ext": ext, "columns": COLUMNS, "rows": rows,
-            "errors": errors, "total_records": total, "note": note,
-            "is_array": is_array}
+    return {"valid": not errors, "ext": ext, "columns": columns, "rows": rows,
+            "errors": errors, "warnings": warnings, "mapping": mapping or [],
+            "total_records": total, "note": note, "is_array": is_array}
 
 
-def _check_values(rec):
-    """Semantic checks shared by all formats. Returns an error string or None."""
-    ts = str(rec.get("timestamp", "")).replace(",", ".")
-    try:
-        datetime.fromisoformat(ts)
-    except ValueError:
-        return f"invalid timestamp '{rec.get('timestamp')}'"
-    try:
-        ipaddress.ip_address(str(rec.get("source_ip", "")))
-    except ValueError:
-        return f"invalid source_ip '{rec.get('source_ip')}'"
-    status = str(rec.get("status_code", ""))
-    if status != "" and not re.fullmatch(r"[+-]?\d+", status):
-        return f"status_code '{status}' is not an integer"
-    return None
+def _mapping_view(names, fields):
+    return [{"source": cut(n) or "(unnamed)", "field": f} for n, f in zip(names, fields)][:MAX_COLUMNS]
 
 
-def _validate_csv(path):
-    errors, rows, total = [], [], 0
-    with open(path, encoding="utf-8", newline="") as fh:
-        reader = csv.reader(fh)
-        header = next(reader, None)
-        if not header:
-            return _result("csv", [], ["The file has no header line."], 0)
-        if header != COLUMNS:
-            if len(header) != len(COLUMNS):
-                why = f"the header has {len(header)} columns, expected {len(COLUMNS)}"
-            else:
-                why = "the header column names or order do not match"
-            return _result("csv", [], [f"Line 1: {why}. Expected: {','.join(COLUMNS)}"], 0)
+def _warnings(fields, names, stats, total, what):
+    w = []
+    for f in COLUMNS:
+        if f != "timestamp" and f not in fields:
+            w.append(f"No '{f}' column: {IMPACT[f]}.")
+    ignored = [n or "(unnamed)" for n, f in zip(names, fields) if f is None]
+    if ignored:
+        w.append("Columns not used (not stored): " + ", ".join(cut(i) for i in ignored[:10])
+                 + (" ..." if len(ignored) > 10 else "") + ".")
+    if stats["short_rows"]:
+        w.append(f"{stats['short_rows']} rows have fewer cells than the header; missing cells were left empty.")
+    if stats["long_rows"]:
+        w.append(f"{stats['long_rows']} rows have more cells than the header; the extra cells were dropped.")
+    if stats["unparseable"]:
+        w.append(f"{stats['unparseable']} lines are not JSON objects; they will be stored as rejected lines.")
+    if stats["bad_ip"]:
+        w.append(f"{stats['bad_ip']} {what} have an invalid source IP; the IP was left empty.")
+    if stats["bad_status"]:
+        w.append(f"{stats['bad_status']} {what} have a status code that is not a number up to 999; it was left empty.")
+    if stats["derived_outcome"]:
+        w.append(f"{stats['derived_outcome']} {what} had no outcome; it was derived from the status code or set to 'unknown'.")
+    if stats["derived_action"]:
+        w.append(f"{stats['derived_action']} {what} had no action; it was derived from the method and path or set to 'unknown'.")
+    return w
+
+
+def _ts_check(stats, total, errors, warnings, what):
+    bad = stats["bad_timestamp"] + stats["no_timestamp"]
+    if total and bad * 2 > total:
+        errors.append(f"{bad} of {total} {what} have no readable timestamp. Supported: ISO 8601, "
+                      "DD/MM/YYYY HH:MM:SS, Unix seconds or milliseconds.")
+    elif bad:
+        warnings.append(f"{bad} {what} have an empty or unreadable timestamp; they will be stored as rejected lines.")
+
+
+def _no_timestamp_error(names):
+    return ("No timestamp column found. Rename one column to 'timestamp', 'time', 'datetime' or 'date'. "
+            "Columns found: " + ", ".join(cut(n) for n in names[:15]) + ".")
+
+
+def _process_csv(path, out):
+    text, enc_warn = read_text(path)
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    if not lines:
+        return _result("csv", [], [], ["The file is empty."], [], 0)
+    reader = csv.reader(io.StringIO(text), delimiter=detect_delimiter(lines[0]))
+    header = None
+    for r in reader:
+        if r:
+            header = [h.strip() for h in r]
+            break
+    if not header:
+        return _result("csv", [], [], ["The file has no header line."], [], 0)
+    fields = detect_mapping(header)
+    mapping = _mapping_view(header, fields)
+    warnings = [enc_warn] if enc_warn else []
+    width = len(header)
+    preview, stats, total = [], Counter(), 0
+    if "timestamp" not in fields:
         for row in reader:
-            if not row:
+            if any(c.strip() for c in row):
+                preview.append([cut(c) for c in row[:width]])
+            if len(preview) >= PREVIEW_ROWS:
+                break
+        return _result("csv", [cut(h) for h in header][:MAX_COLUMNS], preview,
+                       [_no_timestamp_error(header)], warnings, len(preview), mapping=mapping)
+    fh = open(out, "w", encoding="utf-8", newline="") if out else None
+    try:
+        writer = csv.writer(fh, lineterminator="\n") if fh else None
+        if writer:
+            writer.writerow(COLUMNS)
+        for row in reader:
+            if not any(c.strip() for c in row):
                 continue
             total += 1
-            if total > PREVIEW_ROWS:
-                continue
-            line = reader.line_num
-            if len(row) != len(COLUMNS):
-                errors.append(f"Line {line} has {len(row)} columns, expected {len(COLUMNS)}")
-                continue
-            rows.append(row)
-            problem = _check_values(dict(zip(COLUMNS, row)))
-            if problem:
-                errors.append(f"Line {line}: {problem}")
-    return _result("csv", rows, errors, total)
+            if len(row) < width:
+                stats["short_rows"] += 1
+            elif len(row) > width:
+                stats["long_rows"] += 1
+            if len(preview) < PREVIEW_ROWS:
+                cells = [cut(c) for c in row[:width]]
+                preview.append((cells + [""] * (width - len(cells)))[:MAX_COLUMNS])
+            rec = {f: row[i] for i, f in enumerate(fields) if f and i < len(row)}
+            c = canon_record(rec, stats)
+            if writer:
+                writer.writerow([c[k] for k in COLUMNS])
+    finally:
+        if fh:
+            fh.close()
+    errors = []
+    warnings += _warnings(fields, header, stats, total, "rows")
+    _ts_check(stats, total, errors, warnings, "rows")
+    return _result("csv", [cut(h) for h in header][:MAX_COLUMNS], preview, errors, warnings, total, mapping=mapping)
 
 
-def _cell(v):
-    return "" if v is None else str(v)
-
-
-def _check_json_record(rec, label, errors, rows):
-    if not isinstance(rec, dict):
-        errors.append(f"{label} is not a JSON object")
-        return
-    missing = [k for k in REQUIRED_JSON_KEYS if k not in rec]
-    if missing:
-        errors.append(f"{label} is missing required key(s): {', '.join(missing)}")
-        return
-    rows.append([_cell(rec.get(c)) for c in COLUMNS])
-    problem = _check_values(rec)
-    if problem:
-        errors.append(f"{label}: {problem}")
-
-
-def _validate_json(path):
-    errors, rows, total = [], [], 0
-    with open(path, encoding="utf-8") as fh:
-        first = fh.read(4096).lstrip()[:1]
-        fh.seek(0)
-        if first == "[":
-            try:
-                data = json.load(fh)
-            except json.JSONDecodeError as e:
-                return _result("json", [], [
-                    f"Invalid JSON array (line {e.lineno}, column {e.colno}): {e.msg}"], 0)
-            for i, rec in enumerate(data[:PREVIEW_ROWS], 1):
-                _check_json_record(rec, f"Record {i}", errors, rows)
-            note = ("JSON array detected. It will be converted to one object "
-                    "per line before ingestion.")
-            return _result("json", rows, errors, len(data), note=note, is_array=True)
-        for n, raw in enumerate(fh, 1):
-            if not raw.strip():
-                continue
-            total += 1
-            if total > PREVIEW_ROWS:
-                continue
-            try:
-                rec = json.loads(raw)
-            except json.JSONDecodeError as e:
-                errors.append(f"Line {n} is not valid JSON: {e.msg} (column {e.colno})")
-                continue
-            _check_json_record(rec, f"Line {n}", errors, rows)
-    return _result("json", rows, errors, total)
-
-
-def _validate_txt(path):
-    errors, rows, total = [], [], 0
-    crlf_reported = False
-    # newline="\n": keep any \r so CRLF files are detected like Logstash sees them
-    with open(path, encoding="utf-8", newline="\n") as fh:
-        for n, raw in enumerate(fh, 1):
-            line = raw.rstrip("\n")
+def _process_json(path, out):
+    text, enc_warn = read_text(path)
+    is_array = text.lstrip()[:1] == "["
+    items = []
+    if is_array:
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError as e:
+            return _result("json", [], [], [f"Invalid JSON array (line {e.lineno}, column {e.colno}): {e.msg}"], [], 0)
+        items = [(d, json.dumps(d, ensure_ascii=False)) for d in data]
+    else:
+        for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
             if not line.strip():
                 continue
-            total += 1
-            if total > PREVIEW_ROWS:
-                continue
-            if line.endswith("\r"):
-                if not crlf_reported:
-                    errors.append(f"Line {n} ends with a Windows line break (CRLF), "
-                                  "and so do the other lines. Convert the file to "
-                                  "Unix line endings (LF).")
-                    crlf_reported = True
-                continue
-            m = TXT_RE.fullmatch(line)
-            if not m:
-                errors.append(f"Line {n} does not match the expected format: {TXT_FORMAT}")
-                continue
-            rec = m.groupdict()
-            rows.append([rec[c] for c in COLUMNS])
-            problem = _check_values(rec)
-            if problem:
-                errors.append(f"Line {n}: {problem}")
-    return _result("txt", rows, errors, total)
-
-
-_VALIDATORS = {"csv": _validate_csv, "json": _validate_json, "txt": _validate_txt}
-
-
-def validate(path, ext):
+            try:
+                items.append((json.loads(line), line))
+            except json.JSONDecodeError:
+                items.append((None, line))
+    flat = [flatten(d) if isinstance(d, dict) else None for d, _ in items]
+    keys = []
+    for f in flat[:200]:  # column detection looks at the first 200 records
+        for k in (f or {}):
+            if k not in keys and len(keys) < MAX_COLUMNS:
+                keys.append(k)
+    fields = detect_mapping(keys)
+    kmap = dict(zip(keys, fields))
+    mapping = _mapping_view(keys, fields)
+    warnings = [enc_warn] if enc_warn else []
+    note = "JSON array detected. It is converted to one object per line." if is_array else None
+    total = len(items)
+    preview = []
+    for (d, raw), f in list(zip(items, flat))[:PREVIEW_ROWS]:
+        if f is None:
+            preview.append(([cut(raw)] + [""] * len(keys))[:max(len(keys), 1)])
+        else:
+            preview.append([cut(f.get(k, "")) for k in keys])
+    if total and "timestamp" not in fields:
+        return _result("json", keys, preview, [_no_timestamp_error(keys)], warnings, total,
+                       mapping=mapping, note=note, is_array=is_array)
+    stats = Counter()
+    fh = open(out, "w", encoding="utf-8", newline="") if out else None
     try:
-        return _VALIDATORS[ext](path)
-    except UnicodeDecodeError:
-        return _result(ext, [], ["The file is not valid UTF-8 text."], 0)
+        for (d, raw), f in zip(items, flat):
+            if f is None:
+                stats["unparseable"] += 1
+                if fh:
+                    fh.write(raw + "\n")  # Logstash rejects it into logs-errors
+                continue
+            c = canon_record({kmap[k]: v for k, v in f.items() if kmap.get(k)}, stats)
+            if fh:
+                fh.write(json.dumps({k: v for k, v in c.items() if v != ""}, ensure_ascii=False) + "\n")
+    finally:
+        if fh:
+            fh.close()
+    errors = []
+    warnings += _warnings(fields, keys, stats, total, "records")
+    _ts_check(stats, total, errors, warnings, "records")
+    return _result("json", keys, preview, errors, warnings, total, mapping=mapping, note=note, is_array=is_array)
+
+
+def _process_txt(path, out):
+    text, enc_warn = read_text(path)
+    lines = [ln for ln in text.replace("\r\n", "\n").replace("\r", "\n").split("\n") if ln.strip()]
+    total, matched, first_bad, rows = len(lines), 0, None, []
+    for n, ln in enumerate(lines, 1):
+        m = TXT_RE.fullmatch(ln)
+        if m:
+            matched += 1
+            if len(rows) < PREVIEW_ROWS:
+                rows.append([cut(m.group(c)) for c in COLUMNS])
+        elif first_bad is None:
+            first_bad = n
+    errors, warnings = [], [enc_warn] if enc_warn else []
+    if "\r" in text:
+        warnings.append("Windows line endings (CRLF) were converted to Unix line endings.")
+    if total and matched == 0:
+        errors.append(f"No line matches the expected format: {TXT_FORMAT}")
+    elif total and matched * 2 < total:
+        errors.append(f"Only {matched} of {total} lines match the expected format: {TXT_FORMAT}")
+    elif matched < total:
+        warnings.append(f"{total - matched} of {total} lines do not match the expected format "
+                        f"(first: record {first_bad}); they will be stored as rejected lines.")
+    if out and not errors:
+        with open(out, "w", encoding="utf-8", newline="") as fh:
+            fh.write("\n".join(lines) + "\n")
+    return _result("txt", COLUMNS, rows, errors, warnings, total)
+
+
+_PROCESSORS = {"csv": _process_csv, "json": _process_json, "txt": _process_txt}
+
+
+def validate(path, ext, out=None):
+    """Read the whole file once. Writes the normalised copy to `out` when given."""
+    try:
+        return _PROCESSORS[ext](path, out)
     except csv.Error as e:
-        return _result(ext, [], [f"The CSV could not be parsed: {e}"], 0)
+        return _result(ext, [], [], [f"The CSV could not be parsed: {e}"], [], 0)
