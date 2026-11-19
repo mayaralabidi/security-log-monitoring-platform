@@ -4,3 +4,7 @@
   path.config: "/usr/share/logstash/pipeline/json.conf"
 - pipeline.id: txt
   path.config: "/usr/share/logstash/pipeline/txt.conf"
+
+- pipeline.id: log
+  path.config: "/usr/share/logstash/pipeline/log.conf"
+  pipeline.workers: 2
