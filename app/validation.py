@@ -11,7 +11,7 @@ import ipaddress
 import json
 import re
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 PREVIEW_ROWS = 10
 MAX_COLUMNS = 50
@@ -372,7 +372,114 @@ def _process_txt(path, out):
     return _result("txt", COLUMNS, rows, errors, warnings, total)
 
 
-_PROCESSORS = {"csv": _process_csv, "json": _process_json, "txt": _process_txt}
+# ---- .log files: platform format, Apache/Nginx combined access, sshd syslog ----
+ACCESS_RE = re.compile(
+    r'(?P<source_ip>[0-9A-Fa-f:.]+) \S+ (?P<user>\S+) \[(?P<timestamp>[^\]]+)\] '
+    r'"(?P<method>[A-Z]+) (?P<path>\S+) HTTP/[\d.]+" (?P<status_code>\d{3}) (?:\d+|-)'
+    r'(?: "[^"]*" "(?P<user_agent>[^"]*)")?'
+)
+SSHD_RE = re.compile(
+    r'(?P<timestamp>[A-Z][a-z]{2} +\d{1,2} \d{2}:\d{2}:\d{2}) \S+ sshd\[\d+\]: '
+    r'(?P<result>Failed|Accepted) (?:password|publickey) for (?:invalid user )?'
+    r'(?P<user>\S+) from (?P<source_ip>\S+) port \d+(?: ssh2)?'
+)
+LOG_NAMES = {"ours": "platform format", "access": "Apache/Nginx access log",
+             "sshd": "sshd authentication log"}
+
+
+def _iso(dt):
+    dt = dt.astimezone(timezone.utc)
+    return dt.strftime("%Y-%m-%dT%H:%M:%S.") + f"{dt.microsecond // 1000:03d}Z"
+
+
+def _syslog_ts(value):
+    # No year in syslog: assume the current one, or the previous one if that would be in the future
+    now = datetime.now(timezone.utc)
+    try:
+        dt = datetime.strptime(f"{now.year} {' '.join(value.split())}", "%Y %b %d %H:%M:%S")
+    except ValueError:
+        return None
+    dt = dt.replace(tzinfo=timezone.utc)
+    if dt > now + timedelta(days=1):
+        dt = dt.replace(year=now.year - 1)
+    return _iso(dt)
+
+
+def _log_record(line):
+    """(kind, record) for a supported line, or None. Mirrors logstash/pipeline/log.conf."""
+    m = TXT_RE.fullmatch(line)
+    if m:
+        kind, r = "ours", m.groupdict()
+        ts = parse_ts(r["timestamp"])
+    else:
+        m = ACCESS_RE.fullmatch(line)
+        if m:
+            kind, r = "access", m.groupdict()
+            try:
+                ts = _iso(datetime.strptime(r["timestamp"], "%d/%b/%Y:%H:%M:%S %z"))
+            except ValueError:
+                ts = None
+            r["action"] = "web_request"
+            r["outcome"] = ""
+            r["attack_type"] = ""
+            r["user"] = "" if r["user"] == "-" else r["user"]
+        else:
+            m = SSHD_RE.fullmatch(line)
+            if not m:
+                return None
+            kind, r = "sshd", m.groupdict()
+            ts = _syslog_ts(r["timestamp"])
+            r["action"] = "login"
+            r["outcome"] = "success" if r.pop("result") == "Accepted" else "failure"
+    if not ts:
+        return None
+    try:
+        ipaddress.ip_address(r["source_ip"])
+    except ValueError:
+        return None
+    r["timestamp"] = ts
+    return kind, r
+
+
+def _process_log(path, out):
+    text, enc_warn = read_text(path)
+    lines = [ln for ln in text.replace("\r\n", "\n").replace("\r", "\n").split("\n") if ln.strip()]
+    total, kinds, rows, stats, first_bad = len(lines), Counter(), [], Counter(), None
+    for n, ln in enumerate(lines, 1):
+        res = _log_record(ln)
+        if res is None:
+            if first_bad is None:
+                first_bad = n
+            continue
+        kinds[res[0]] += 1
+        if len(rows) < PREVIEW_ROWS:
+            c = canon_record(res[1], stats)
+            rows.append([cut(c[k]) for k in COLUMNS])
+    matched = sum(kinds.values())
+    errors, warnings = [], ([enc_warn] if enc_warn else [])
+    hint = ("Supported: the platform format, Apache/Nginx combined access log, "
+            "and sshd 'Failed/Accepted password' lines.")
+    if total and matched == 0:
+        errors.append("No line matches a supported .log format. " + hint)
+    elif total and matched * 2 < total:
+        errors.append(f"Only {matched} of {total} lines match a supported .log format. " + hint)
+    elif kinds:
+        warnings.append("Formats detected: " + ", ".join(
+            f"{LOG_NAMES[k]} ({v})" for k, v in kinds.items()) + ".")
+        if matched < total:
+            warnings.append(f"{total - matched} of {total} lines do not match a supported format "
+                            f"(first: record {first_bad}); they will be stored as rejected lines.")
+    if kinds.get("sshd") and not errors:
+        warnings.append("Syslog lines have no year or timezone: the current year and UTC were assumed.")
+    if "\r" in text:
+        warnings.append("Windows line endings (CRLF) were converted to Unix line endings.")
+    if out and not errors:
+        with open(out, "w", encoding="utf-8", newline="") as fh:
+            fh.write("\n".join(lines) + "\n")
+    return _result("log", COLUMNS, rows, errors, warnings, total)
+
+
+_PROCESSORS = {"csv": _process_csv, "json": _process_json, "txt": _process_txt, "log": _process_log}
 
 
 def validate(path, ext, out=None):

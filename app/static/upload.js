@@ -1,5 +1,5 @@
 (() => {
-  const ALLOWED = ["csv", "json", "txt"];
+  const ALLOWED = ["csv", "json", "txt", "log"];
   const MAX_BYTES = Number(document.body.dataset.maxMb) * 1024 * 1024;
   const $ = (id) => document.getElementById(id);
 
@@ -124,7 +124,7 @@
       : "";
     if (!ALLOWED.includes(ext))
       return showError(
-        `Unsupported file type '.${ext}'. Allowed: .csv, .json, .txt.`,
+        `Unsupported file type '.${ext}'. Allowed: .csv, .json, .txt, .log.`,
       );
     if (file.size === 0) return showError("The file is empty.");
     if (file.size > MAX_BYTES)
