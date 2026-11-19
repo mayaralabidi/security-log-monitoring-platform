@@ -79,12 +79,10 @@ def ingest(path, result, source="other", tag=""):
     upload_id, _, name = path.name.partition("__")
     tmp = tmp_dir / path.name
 
-    if result["is_array"]:
-        with open(path, encoding="utf-8") as src, open(tmp, "w", encoding="utf-8") as out:
-            for rec in json.load(src):
-                out.write(json.dumps(rec, ensure_ascii=False) + "\n")
-    else:
-        shutil.copyfile(path, tmp)
+    result = validate(path, result["ext"], out=tmp)  # writes the normalised copy
+    if not result["valid"]:
+        tmp.unlink(missing_ok=True)
+        raise ValueError("file changed during processing")
 
     try:
         uploads().replace_one({"upload_id": upload_id}, {
@@ -176,6 +174,8 @@ def confirm_upload(upload_id):
         uid, name = ingest(path, result, source, tag)
     except PyMongoError:
         return error("The metadata database is unavailable. Nothing was ingested; try again.", 503)
+    except ValueError:
+        return error("The file changed while it was being processed. Upload it again.", 422)
     return jsonify(upload_id=uid, filename=name, expected_events=result["total_records"])
 
 

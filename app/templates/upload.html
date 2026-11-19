@@ -60,6 +60,14 @@ head %}
       <strong>This file cannot be ingested:</strong>
       <ul class="mb-0" id="p-errors"></ul>
     </div>
+    <div id="p-warn-wrap" class="alert alert-warning d-none">
+      <strong>The file will be ingested with these notes:</strong>
+      <ul class="mb-0" id="p-warn"></ul>
+    </div>
+    <details id="p-map-wrap" class="mb-3 d-none"><summary>Column mapping</summary>
+      <table class="table table-sm small mt-2"><thead><tr><th>Column in your file</th><th>Our field</th></tr></thead>
+      <tbody id="p-map"></tbody></table>
+    </details>
     <div class="table-responsive">
       <table id="p-table" class="table table-sm table-striped small">
         <thead id="p-head"></thead>

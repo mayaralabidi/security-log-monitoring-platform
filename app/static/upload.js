@@ -68,6 +68,24 @@
     );
     $("p-errors-wrap").classList.toggle("d-none", p.errors.length === 0);
 
+    const warns = p.warnings || [];
+    $("p-warn").replaceChildren(
+      ...warns.map((m) => {
+        const li = document.createElement("li");
+        li.textContent = m;
+        return li;
+      }),
+    );
+    $("p-warn-wrap").classList.toggle("d-none", warns.length === 0);
+    const mb = $("p-map");
+    mb.replaceChildren();
+    (p.mapping || []).forEach((m) => {
+      const tr = document.createElement("tr");
+      tr.append(cell("td", m.source), cell("td", m.field || "(ignored)"));
+      mb.appendChild(tr);
+    });
+    $("p-map-wrap").classList.toggle("d-none", !(p.mapping || []).length);
+
     const head = $("p-head"),
       body = $("p-body");
     head.replaceChildren();
