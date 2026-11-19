@@ -192,7 +192,7 @@ def _mapping_view(names, fields):
 def _warnings(fields, names, stats, total, what):
     w = []
     for f in COLUMNS:
-        if f != "timestamp" and f not in fields:
+        if f not in ("timestamp", "attack_type") and f not in fields:
             w.append(f"No '{f}' column: {IMPACT[f]}.")
     ignored = [n or "(unnamed)" for n, f in zip(names, fields) if f is None]
     if ignored:
@@ -208,9 +208,9 @@ def _warnings(fields, names, stats, total, what):
         w.append(f"{stats['bad_ip']} {what} have an invalid source IP; the IP was left empty.")
     if stats["bad_status"]:
         w.append(f"{stats['bad_status']} {what} have a status code that is not a number up to 999; it was left empty.")
-    if stats["derived_outcome"]:
+    if stats["derived_outcome"] and "outcome" in fields:
         w.append(f"{stats['derived_outcome']} {what} had no outcome; it was derived from the status code or set to 'unknown'.")
-    if stats["derived_action"]:
+    if stats["derived_action"] and "action" in fields:
         w.append(f"{stats['derived_action']} {what} had no action; it was derived from the method and path or set to 'unknown'.")
     return w
 
