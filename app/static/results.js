@@ -40,6 +40,7 @@ async function load() {
   try {
     const r = await fetch("/api/v1/logs?" + qs({per_page: 50, live: 1}), {signal: ctrl.signal});
     data = await r.json();
+    $("cache").classList.toggle("d-none", r.headers.get("X-Cache") !== "HIT");
     if (!r.ok) throw new Error(data.error || "Request failed");
   } catch (e) {
     if (e.name === "AbortError") return;

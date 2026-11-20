@@ -1,6 +1,8 @@
 """REST API v1 (read-only): /logs, /logs/<id>, /files, /stats."""
 import csv
 import difflib
+import functools
+import hashlib
 import io
 import ipaddress
 import math
@@ -8,6 +10,7 @@ import os
 import re
 from datetime import datetime, timezone
 
+import redis
 from elasticsearch import ApiError, Elasticsearch, TransportError
 from flask import Blueprint, Response, current_app, jsonify, request
 from pymongo.errors import PyMongoError
@@ -25,6 +28,52 @@ ID_RE = re.compile(r"^[A-Za-z0-9_-]{10,40}$")
 MAX_PER_PAGE = 100
 MAX_WINDOW = 10000  # ES default max_result_window
 _es = None
+
+
+_redis = None
+CACHE_MAX_BYTES = 1_000_000
+
+
+def rds():
+    global _redis
+    if _redis is None:
+        _redis = redis.Redis.from_url(os.environ["REDIS_URL"], socket_connect_timeout=1, socket_timeout=1)
+    return _redis
+
+
+def bump_cache():
+    """New data arrived: every cached result of the previous version is now unreachable."""
+    try:
+        rds().incr("cache:ver")
+    except Exception:
+        pass
+
+
+def cached(ttl):
+    """Cache the JSON answer of a GET route in Redis. A Redis failure never breaks the request."""
+    def deco(fn):
+        @functools.wraps(fn)
+        def wrapper(*a, **kw):
+            key = None
+            try:
+                ver = (rds().get("cache:ver") or b"0").decode()
+                raw = request.path + "?" + "&".join(f"{k}={v}" for k, v in sorted(request.args.items(multi=True)))
+                key = f"cache:{ver}:" + hashlib.sha256(raw.encode()).hexdigest()
+                hit = rds().get(key)
+                if hit is not None:
+                    return Response(hit, mimetype="application/json", headers={"X-Cache": "HIT"})
+            except Exception:
+                key = None  # Redis unavailable: answer from Elasticsearch
+            resp = current_app.make_response(fn(*a, **kw))
+            if key and resp.status_code == 200 and len(resp.get_data()) <= CACHE_MAX_BYTES:
+                try:
+                    rds().setex(key, ttl, resp.get_data())
+                except Exception:
+                    pass
+            resp.headers["X-Cache"] = "MISS"
+            return resp
+        return wrapper
+    return deco
 
 
 class BadParam(Exception):
@@ -221,6 +270,7 @@ def row(hit):
 
 
 @bp.get("/logs")
+@cached(60)
 def logs():
     sort = request.args.get("sort", "time")
     if sort not in SORTS:
@@ -338,6 +388,7 @@ def file_preview(upload_id):
 
 
 @bp.get("/stats")
+@cached(30)
 def stats():
     hours = num("hours", 24, hi=720)
     interval = "1h" if hours <= 72 else "1d"
