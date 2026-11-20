@@ -31,7 +31,7 @@ app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = MAX_MB * 1024 * 1024
 app.config["TEMPLATES_AUTO_RELOAD"] = True
 
-from api_v1 import bp as api_v1  # noqa: E402
+from api_v1 import bp as api_v1, bump_cache  # noqa: E402
 app.register_blueprint(api_v1)
 
 
@@ -172,6 +172,7 @@ def confirm_upload(upload_id):
         return error("The file did not pass validation.", 422, errors=result["errors"])
     try:
         uid, name = ingest(path, result, source, tag)
+        bump_cache()
     except PyMongoError:
         return error("The metadata database is unavailable. Nothing was ingested; try again.", 503)
     except ValueError:

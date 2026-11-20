@@ -6,3 +6,4 @@ pymongo==4.8.0
 elasticsearch==8.15.1
 
 elasticsearch==8.15.1
+redis==5.0.8
