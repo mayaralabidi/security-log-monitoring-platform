@@ -8,11 +8,12 @@ import ipaddress
 import math
 import os
 import re
+import time
 from datetime import datetime, timezone
 
 import redis
 from elasticsearch import ApiError, Elasticsearch, TransportError
-from flask import Blueprint, Response, current_app, jsonify, request
+from flask import Blueprint, Response, current_app, g, jsonify, request
 from pymongo.errors import PyMongoError
 
 from db import searches, uploads
@@ -47,6 +48,39 @@ def bump_cache():
         rds().incr("cache:ver")
     except Exception:
         pass
+
+
+RATE_LIMIT = int(os.getenv("RATE_LIMIT_PER_MIN", "120"))
+
+
+@bp.before_request
+def rate_limit():
+    """Fixed one-minute window per client IP, counted in Redis. Redis down: let the request through."""
+    if request.endpoint == "api_v1.deps_health":
+        return None
+    try:
+        key = f"rate:{request.remote_addr}:{int(time.time() // 60)}"
+        pipe = rds().pipeline()
+        pipe.incr(key)
+        pipe.expire(key, 70)
+        count = pipe.execute()[0]
+    except Exception:
+        return None
+    g.rate_remaining = max(0, RATE_LIMIT - count)
+    if count > RATE_LIMIT:
+        resp = jsonify(error="Too many requests. Try again shortly.")
+        resp.status_code = 429
+        resp.headers["Retry-After"] = str(60 - int(time.time()) % 60)
+        return resp
+    return None
+
+
+@bp.after_request
+def rate_headers(resp):
+    resp.headers["X-RateLimit-Limit"] = str(RATE_LIMIT)
+    if hasattr(g, "rate_remaining"):
+        resp.headers["X-RateLimit-Remaining"] = str(g.rate_remaining)
+    return resp
 
 
 def cached(ttl):
