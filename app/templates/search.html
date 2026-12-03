@@ -31,7 +31,7 @@
 </form>
 {% endblock %}
 {% block scripts %}
-<script>
+<script nonce="{{ csp_nonce }}">
   const f = document.getElementById("f");
   const p = new URLSearchParams(location.search);
   ["q", "level", "service", "from", "to"].forEach(k => { if (p.get(k)) f.elements[k].value = p.get(k); });

@@ -120,6 +120,15 @@ def _deny(status, msg=None):
     return jsonify(error=msg or "Authentication required."), status
 
 
+def make_nonce():
+    g.csp_nonce = secrets.token_urlsafe(16)
+
+
+CSP = ("default-src 'self'; script-src 'self' 'nonce-{n}'; style-src 'self' 'unsafe-inline'; "
+       "img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; "
+       "base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
+
+
 def gate():
     ep = request.endpoint
     if ep is None or ep in OPEN_ENDPOINTS:
@@ -147,13 +156,16 @@ def headers(resp):
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("X-Frame-Options", "DENY")
     resp.headers.setdefault("Referrer-Policy", "same-origin")
+    n = g.get("csp_nonce")
+    if n and resp.mimetype == "text/html":
+        resp.headers["Content-Security-Policy"] = CSP.format(n=n)
     if request.endpoint != "static":
         resp.headers["Cache-Control"] = "no-store"
     return resp
 
 
 def inject():
-    return {"user": g.get("user"), "csrf_token": g.get("csrf", "")}
+    return {"user": g.get("user"), "csrf_token": g.get("csrf", ""), "csp_nonce": g.get("csp_nonce", "")}
 
 
 def render_login(error=None, status=200, next_="/"):
@@ -280,6 +292,7 @@ def http_error(e):
 def init_auth(app):
     secret()  # refuse to start with a missing or weak key
     app.register_blueprint(bp)
+    app.before_request(make_nonce)
     app.before_request(gate)
     app.after_request(headers)
     app.context_processor(inject)
