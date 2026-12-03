@@ -211,6 +211,26 @@ def history_page():
     return render_template("history.html")
 
 
+KIBANA_URL = os.getenv("KIBANA_URL", "http://localhost:5601").rstrip("/")
+KIBANA_INTERNAL = os.getenv("KIBANA_INTERNAL_URL", "http://kibana:5601").rstrip("/")
+KIBANA_DASHBOARD_ID = os.getenv("KIBANA_DASHBOARD_ID", "ae0c621f-bcb5-4465-8b1d-7558f02470f8")
+
+
+@app.get("/kibana")
+def kibana_page():
+    return render_template("kibana.html", kibana_url=KIBANA_URL, dash_id=KIBANA_DASHBOARD_ID)
+
+
+@app.get("/api/kibana/status")
+def kibana_status():
+    import urllib.request
+    try:
+        with urllib.request.urlopen(KIBANA_INTERNAL + "/api/status", timeout=2) as r:
+            return jsonify(up=r.status == 200)
+    except Exception:
+        return jsonify(up=False)
+
+
 @app.get("/api/uploads")
 def list_all():
     def num(name, default):

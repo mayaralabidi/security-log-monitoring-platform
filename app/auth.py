@@ -37,6 +37,9 @@ NEXT_RE = re.compile(r"^/[A-Za-z0-9_\-./?=&%~+,:@]{0,300}$")
 OPEN_ENDPOINTS = {"static", "health", "auth.login_page", "auth.login_submit"}
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 COOKIE = "sid"
+KIBANA_ORIGIN = os.getenv("KIBANA_URL", "http://localhost:5601").rstrip("/")
+if not re.fullmatch(r"https?://[A-Za-z0-9.:-]+", KIBANA_ORIGIN):
+    raise RuntimeError("KIBANA_URL must look like http://host:port")
 RANK = {"viewer": 1, "analyst": 2, "admin": 3}
 # Minimum role per endpoint. Anything not listed here (including future routes) needs admin.
 POLICY = {
@@ -46,7 +49,7 @@ POLICY = {
     "api_v1.deps_health": "viewer", "auth.logout": "viewer",
     "upload_page": "analyst", "status_page": "analyst", "create_upload": "analyst",
     "preview_upload": "analyst", "confirm_upload": "analyst", "discard_upload": "analyst",
-    "list_all": "analyst", "one_status": "analyst",
+    "list_all": "analyst", "one_status": "analyst", "kibana_page": "analyst", "kibana_status": "analyst",
     "api_v1.files": "analyst", "api_v1.file_preview": "analyst",
 }
 LOGIN_CSRF = "login_csrf"
@@ -126,7 +129,7 @@ def make_nonce():
 
 CSP = ("default-src 'self'; script-src 'self' 'nonce-{n}'; style-src 'self' 'unsafe-inline'; "
        "img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; "
-       "base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
+       "base-uri 'self'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' " + KIBANA_ORIGIN)
 
 
 def gate():

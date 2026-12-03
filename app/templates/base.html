@@ -18,7 +18,7 @@
         <a class="navbar-brand me-4" href="/">SecLog Monitor</a>
         <div class="d-flex flex-wrap flex-grow-1">
           {% set rank = {"viewer": 1, "analyst": 2, "admin": 3} %}
-          {% for href, name, mn in [("/", "Home", "viewer"), ("/upload", "Upload", "analyst"), ("/search", "Search", "viewer"), ("/history", "History", "viewer"), ("/status", "Ingestion", "analyst"), ("/admin/users", "Users", "admin")] %}
+          {% for href, name, mn in [("/", "Home", "viewer"), ("/upload", "Upload", "analyst"), ("/search", "Search", "viewer"), ("/history", "History", "viewer"), ("/status", "Ingestion", "analyst"), ("/kibana", "Kibana", "analyst"), ("/admin/users", "Users", "admin")] %}
             {% set on = (p == href) or (href == "/search" and p == "/results") %}
             {% if user and rank[user.role] >= rank[mn] %}<a class="nav-link{{ ' active' if on }}" href="{{ href }}">{{ name }}</a>{% endif %}
           {% endfor %}
