@@ -37,3 +37,24 @@ def searches():
         col = _db()["searches"]
         _cache["searches"] = col
     return col
+
+
+def users():
+    """Accounts: unique username, hashed password, role."""
+    col = _cache.get("users")
+    if col is None:
+        col = _db()["users"]
+        col.create_index("username", unique=True)
+        _cache["users"] = col
+    return col
+
+
+def audit():
+    """Security events: logins, failures, lockouts, logouts."""
+    col = _cache.get("audit")
+    if col is None:
+        col = _db()["audit"]
+        col.create_index([("ts", -1)])
+        _cache["audit"] = col
+    return col
+
