@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<div id="me" data-user="{{ user.username }}"></div>
+<h1 class="h3">Users</h1>
+<p class="text-secondary">Admin only. A role change, a disabled account or a password reset ends that user's sessions immediately.</p>
+<div id="err" class="alert alert-danger d-none" role="alert"></div>
+
+<div class="card card-body mb-3">
+  <form id="create" class="row g-2">
+    <div class="col-md-3"><input class="form-control" id="n-user" placeholder="username" maxlength="32" autocomplete="off" required></div>
+    <div class="col-md-3"><select class="form-select" id="n-role"><option>viewer</option><option>analyst</option><option>admin</option></select></div>
+    <div class="col-md-4"><input class="form-control" id="n-pass" type="password" placeholder="password (12 characters or more)" maxlength="256" autocomplete="new-password" required></div>
+    <div class="col-md-2"><button class="btn btn-primary w-100" type="submit">Create</button></div>
+  </form>
+</div>
+
+<div class="card card-body mb-3"><div class="table-responsive">
+  <table class="table align-middle mb-0">
+    <thead><tr><th>User</th><th>Role</th><th>Status</th><th>Last sign-in</th><th>Actions</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+</div></div>
+
+<div class="card card-body mb-4">
+  <h2 class="h6">Latest security events</h2>
+  <div class="table-responsive"><table class="table table-sm mb-0">
+    <thead><tr><th>Time (UTC)</th><th>Event</th><th>User</th><th>IP</th><th>Result</th><th>Detail</th></tr></thead>
+    <tbody id="audit"></tbody>
+  </table></div>
+</div>
+
+<div class="modal fade" id="pw" tabindex="-1"><div class="modal-dialog"><form class="modal-content" id="pw-form">
+  <div class="modal-header"><h2 class="modal-title h5" id="pw-title"></h2>
+    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+  <div class="modal-body">
+    <label class="form-label" for="pw-new">New password</label>
+    <input class="form-control" id="pw-new" type="password" maxlength="256" autocomplete="new-password" required>
+    <div class="form-text">12 characters or more, without the username.</div>
+  </div>
+  <div class="modal-footer"><button class="btn btn-primary" type="submit">Reset password</button></div>
+</form></div></div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+  const $ = id => document.getElementById(id);
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
+  const me = $("me").dataset.user;
+  const fmt = t => t ? t.replace("T", " ").slice(0, 19) : "never";
+  let target = null;
+
+  async function api(method, url, body) {
+    const r = await fetch(url, {method, headers: {"Content-Type": "application/json"}, body: body ? JSON.stringify(body) : undefined});
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || "HTTP " + r.status);
+    return d;
+  }
+  const fail = e => { const b = $("err"); b.textContent = e.message; b.classList.remove("d-none"); };
+
+  function renderUsers(list) {
+    const tb = $("rows"); tb.replaceChildren();
+    list.forEach(u => {
+      const self = u.username === me, tr = el("tr");
+      tr.append(el("td", "", u.username + (self ? " (you)" : "")));
+      const sel = el("select", "form-select form-select-sm"); sel.style.width = "9rem"; sel.disabled = self;
+      ["viewer", "analyst", "admin"].forEach(r => { const o = el("option", "", r); o.selected = r === u.role; sel.append(o); });
+      sel.onchange = () => api("PATCH", "/api/admin/users/" + encodeURIComponent(u.username), {role: sel.value}).catch(fail).finally(load);
+      const tdRole = el("td"); tdRole.append(sel); tr.append(tdRole);
+      const st = el("td"); st.append(el("span", "badge text-bg-" + (u.active ? "success" : "secondary"), u.active ? "Active" : "Disabled")); tr.append(st);
+      tr.append(el("td", "text-nowrap small", fmt(u.last_login)));
+      const act = el("td", "d-flex gap-2");
+      const tog = el("button", "btn btn-sm btn-outline-secondary", u.active ? "Disable" : "Enable"); tog.disabled = self;
+      tog.onclick = () => api("PATCH", "/api/admin/users/" + encodeURIComponent(u.username), {active: !u.active}).catch(fail).finally(load);
+      const rst = el("button", "btn btn-sm btn-outline-primary", "Reset password");
+      rst.onclick = () => { target = u.username; $("pw-title").textContent = "New password for " + u.username; $("pw-new").value = ""; bootstrap.Modal.getOrCreateInstance($("pw")).show(); };
+      act.append(tog, rst); tr.append(act); tb.append(tr);
+    });
+  }
+  function renderAudit(events) {
+    const tb = $("audit"); tb.replaceChildren();
+    events.forEach(e => {
+      const tr = el("tr");
+      tr.append(el("td", "text-nowrap font-monospace small", fmt(e.ts)), el("td", "", e.event), el("td", "", e.user || "-"), el("td", "font-monospace small", e.ip || "-"));
+      const ok = el("td"); ok.append(el("span", "badge text-bg-" + (e.ok ? "success" : "danger"), e.ok ? "ok" : "failed")); tr.append(ok);
+      tr.append(el("td", "small", e.detail || "")); tb.append(tr);
+    });
+  }
+  async function load() {
+    try {
+      const [u, a] = await Promise.all([api("GET", "/api/admin/users"), api("GET", "/api/admin/audit?limit=30")]);
+      $("err").classList.add("d-none"); renderUsers(u.users); renderAudit(a.events);
+    } catch (e) { fail(e); }
+  }
+  $("create").onsubmit = async ev => {
+    ev.preventDefault();
+    try {
+      await api("POST", "/api/admin/users", {username: $("n-user").value, role: $("n-role").value, password: $("n-pass").value});
+      $("n-user").value = ""; $("n-pass").value = "";
+    } catch (e) { fail(e); }
+    load();
+  };
+  $("pw-form").onsubmit = async ev => {
+    ev.preventDefault();
+    try {
+      await api("POST", "/api/admin/users/" + encodeURIComponent(target) + "/password", {password: $("pw-new").value});
+      bootstrap.Modal.getOrCreateInstance($("pw")).hide();
+    } catch (e) { fail(e); }
+    $("pw-new").value = ""; load();
+  };
+  load();
+</script>
+{% endblock %}
