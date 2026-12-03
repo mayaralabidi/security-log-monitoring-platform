@@ -37,6 +37,18 @@ NEXT_RE = re.compile(r"^/[A-Za-z0-9_\-./?=&%~+,:@]{0,300}$")
 OPEN_ENDPOINTS = {"static", "health", "auth.login_page", "auth.login_submit"}
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 COOKIE = "sid"
+RANK = {"viewer": 1, "analyst": 2, "admin": 3}
+# Minimum role per endpoint. Anything not listed here (including future routes) needs admin.
+POLICY = {
+    "index": "viewer", "search_page": "viewer", "results_page": "viewer", "history_page": "viewer",
+    "api_v1.logs": "viewer", "api_v1.log_detail": "viewer", "api_v1.export_csv": "viewer",
+    "api_v1.stats": "viewer", "api_v1.save_search": "viewer", "api_v1.list_searches": "viewer",
+    "api_v1.deps_health": "viewer", "auth.logout": "viewer",
+    "upload_page": "analyst", "status_page": "analyst", "create_upload": "analyst",
+    "preview_upload": "analyst", "confirm_upload": "analyst", "discard_upload": "analyst",
+    "list_all": "analyst", "one_status": "analyst",
+    "api_v1.files": "analyst", "api_v1.file_preview": "analyst",
+}
 LOGIN_CSRF = "login_csrf"
 COOKIE_SECURE = os.getenv("COOKIE_SECURE") == "1"
 _DUMMY_HASH = generate_password_hash("dummy-password-for-timing")
@@ -102,6 +114,9 @@ def load_session():
 def _deny(status, msg=None):
     if status == 401 and not request.path.startswith("/api/"):
         return redirect("/login?next=" + quote(request.full_path.rstrip("?"), safe="/?=&%"))
+    if status == 403 and not request.path.startswith("/api/"):
+        return render_template("error.html", code=403, title="Access denied",
+                               message=msg or "You do not have access to this page."), 403
     return jsonify(error=msg or "Authentication required."), status
 
 
@@ -118,6 +133,9 @@ def gate():
         return _deny(401)
     g.user = {"username": s["u"], "role": s["r"]}
     g.csrf, g.sid = s["csrf"], s["sid"]
+    if RANK.get(s["r"], 0) < RANK[POLICY.get(ep, "admin")]:
+        audit_event("access_denied", s["u"], request.remote_addr or "?", False, f"{request.method} {request.path}")
+        return _deny(403, "Your role does not allow this action.")
     if request.method not in SAFE_METHODS:
         sent = request.headers.get("X-CSRF-Token") or request.form.get("csrf_token", "")
         if not hmac.compare_digest(sent.encode(), g.csrf.encode()):
@@ -251,6 +269,14 @@ def create_user(username, role, password):
     click.echo(f"Created {role} account '{name}'.")
 
 
+def http_error(e):
+    code = getattr(e, "code", 500) or 500
+    if request.path.startswith("/api/"):
+        return jsonify(error=getattr(e, "name", "Error")), code
+    msg = {404: "This page does not exist.", 405: "This action is not allowed here."}.get(code, "Something went wrong.")
+    return render_template("error.html", code=code, title=getattr(e, "name", "Error"), message=msg), code
+
+
 def init_auth(app):
     secret()  # refuse to start with a missing or weak key
     app.register_blueprint(bp)
@@ -258,3 +284,5 @@ def init_auth(app):
     app.after_request(headers)
     app.context_processor(inject)
     app.cli.add_command(create_user)
+    app.register_error_handler(404, http_error)
+    app.register_error_handler(405, http_error)
