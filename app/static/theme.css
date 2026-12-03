@@ -40,3 +40,7 @@
 .slm-nav .nav-link.active { color: #fff; border-bottom-color: #2dd4bf; }
 .slm-crumbs { font-size: .875rem; color: var(--bs-secondary-color); }
 .slm-foot { border-top: 1px solid var(--bs-border-color); color: var(--bs-secondary-color); font-size: .875rem; }
+
+@font-face { font-family: "IBM Plex Sans"; font-weight: 400; font-style: normal; font-display: swap; src: url("/static/vendor/fonts/ibm-plex-sans-400.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 600; font-style: normal; font-display: swap; src: url("/static/vendor/fonts/ibm-plex-sans-600.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-style: normal; font-display: swap; src: url("/static/vendor/fonts/ibm-plex-mono-400.woff2") format("woff2"); }
