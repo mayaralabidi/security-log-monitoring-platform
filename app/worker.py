@@ -8,7 +8,7 @@ import redis
 from elasticsearch import Elasticsearch
 
 from alerting import run_once
-from db import alerts, rules
+from db import alerts, blocked_ips, rules
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("worker")
@@ -30,7 +30,7 @@ def main():
     while not stop:
         started = time.time()
         try:
-            fired = run_once(es, rds, rules(), alerts(), log)
+            fired = run_once(es, rds, rules(), alerts(), blocked_ips(), log)
             rds.set("worker:heartbeat", str(int(time.time())), ex=300)
             log.info("cycle done, %d alert(s) raised", fired)
         except Exception:

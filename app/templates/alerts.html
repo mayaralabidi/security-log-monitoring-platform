@@ -8,6 +8,7 @@
   </div>
   <div class="d-flex align-items-center gap-2">
     <span id="worker" class="badge text-bg-secondary">Worker: checking</span>
+    <a class="btn btn-outline-secondary" href="/blocked-ips">Blocked IPs</a>
     {% if user and user.role == 'admin' %}<a class="btn btn-primary" href="/alerts/rules">Manage rules</a>{% endif %}
   </div>
 </div>

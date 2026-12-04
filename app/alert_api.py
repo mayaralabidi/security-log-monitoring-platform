@@ -7,10 +7,11 @@ from elasticsearch import ApiError, BadRequestError, TransportError
 from flask import Blueprint, current_app, g, jsonify, render_template, request
 from pymongo.errors import DuplicateKeyError, PyMongoError
 
-from alerting import FIELDS, ID_RE, SEVERITIES, base_filters, clean_rule, simulate
+from alerting import (BLOCK_MINUTES, FIELDS, ID_RE, SEVERITIES, base_filters, block_problem, clean_rule,
+                      record_block, simulate)
 from api_v1 import es, rds
 from auth import audit_event
-from db import alerts, rules
+from db import alerts, blocked_ips, rules
 
 bp = Blueprint("alerts", __name__)
 
@@ -266,3 +267,80 @@ def add_comment(aid):
         return err("This alert already has 50 comments.", 409)
     audit_event("alert_comment", g.user["username"], request.remote_addr or "?", True, aid)
     return jsonify(alert_view(alerts().find_one({"_id": ObjectId(aid)}), now, detail=True)), 201
+
+
+def block_view(d, now):
+    iso = lambda v: v.isoformat() if v else None
+    active = d.get("released_at") is None and d["expires_at"] > now
+    return {"id": str(d["_id"]), "ip": d["ip"], "reason": d["reason"], "source": d["source"],
+            "blocked_by": d["blocked_by"], "created_at": iso(d["created_at"]), "expires_at": iso(d["expires_at"]),
+            "active": active,
+            "minutes_left": max(0, int((d["expires_at"] - now).total_seconds() // 60)) if active else 0,
+            "total_minutes": max(1, int((d["expires_at"] - d["created_at"]).total_seconds() // 60)),
+            "released_by": d.get("released_by"), "released_at": iso(d.get("released_at"))}
+
+
+@bp.get("/blocked-ips")
+def blocked_page():
+    return render_template("blocked_ips.html")
+
+
+@bp.get("/api/blocked-ips")
+def list_blocked():
+    status = request.args.get("status", "active")
+    if status not in ("active", "history"):
+        return err("'status' must be active or history.", 400)
+    try:
+        page, per = _page_arg("page", 1, 100000), _page_arg("per_page", 20, 100)
+    except ValueError as e:
+        return err(str(e), 400)
+    now = datetime.now(timezone.utc)
+    act = {"released_at": None, "expires_at": {"$gt": now}}
+    his = {"$or": [{"released_at": {"$ne": None}}, {"expires_at": {"$lte": now}}]}
+    q = act if status == "active" else his
+    total = blocked_ips().count_documents(q)
+    docs = blocked_ips().find(q).sort("created_at", -1).skip((page - 1) * per).limit(per)
+    return jsonify(total=total, page=page, per_page=per, pages=max(1, -(-total // per)),
+                   counts={"active": blocked_ips().count_documents(act), "history": blocked_ips().count_documents(his)},
+                   blocked=[block_view(d, now) for d in docs])
+
+
+@bp.post("/api/blocked-ips")
+def create_block():
+    d = request.get_json(silent=True)
+    if not isinstance(d, dict) or set(d) - {"ip", "reason", "minutes"}:
+        return err("Send 'ip', 'reason' and optionally 'minutes'.", 400)
+    ip, reason, minutes = d.get("ip"), d.get("reason"), d.get("minutes", 60)
+    if not isinstance(ip, str):
+        return err("'ip' must be text.", 400)
+    ip = ip.strip()
+    problem = block_problem(ip)
+    if problem:
+        return err(problem, 400)
+    if not isinstance(reason, str) or not 3 <= len(reason.strip()) <= 100 or not reason.strip().isprintable():
+        return err("Reason: 3 to 100 printable characters.", 400)
+    if isinstance(minutes, bool) or minutes not in BLOCK_MINUTES:
+        return err("'minutes' must be 60, 240 or 1440.", 400)
+    if ip == request.remote_addr:
+        return err("You cannot block your own address.", 409)
+    who = g.user["username"]
+    if not record_block(blocked_ips(), ip, reason.strip(), "manual", who, minutes):
+        return err("This address is already blocked.", 409)
+    audit_event("ip_blocked", who, request.remote_addr or "?", True, f"{ip} for {minutes} min")
+    return jsonify(ip=ip, minutes=minutes), 201
+
+
+@bp.post("/api/blocked-ips/<bid>/release")
+def release_block(bid):
+    if not ID_RE.fullmatch(bid):
+        return err("Invalid id.", 400)
+    now = datetime.now(timezone.utc)
+    cur = blocked_ips().find_one({"_id": ObjectId(bid)})
+    if not cur:
+        return err("Block not found.", 404)
+    res = blocked_ips().update_one({"_id": cur["_id"], "released_at": None, "expires_at": {"$gt": now}},
+                                   {"$set": {"released_at": now, "released_by": g.user["username"]}})
+    if res.matched_count == 0:
+        return err("This block has already ended.", 409)
+    audit_event("ip_released", g.user["username"], request.remote_addr or "?", True, cur["ip"])
+    return jsonify(ok=True)

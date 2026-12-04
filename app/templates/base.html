@@ -19,7 +19,7 @@
         <div class="d-flex flex-wrap flex-grow-1">
           {% set rank = {"viewer": 1, "analyst": 2, "admin": 3} %}
           {% for href, name, mn in [("/", "Home", "viewer"), ("/upload", "Upload", "analyst"), ("/search", "Search", "viewer"), ("/history", "History", "viewer"), ("/status", "Ingestion", "analyst"), ("/kibana", "Kibana", "analyst"), ("/alerts", "Alerts", "analyst"), ("/admin/users", "Users", "admin")] %}
-            {% set on = (p == href) or (href == "/search" and p == "/results") or (href == "/alerts" and p.startswith("/alerts")) %}
+            {% set on = (p == href) or (href == "/search" and p == "/results") or (href == "/alerts" and (p.startswith("/alerts") or p == "/blocked-ips")) %}
             {% if user and rank[user.role] >= rank[mn] %}<a class="nav-link{{ ' active' if on }}" href="{{ href }}">{{ name }}</a>{% endif %}
           {% endfor %}
         </div>

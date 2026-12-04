@@ -54,6 +54,7 @@ POLICY = {
     "alerts.list_rules": "analyst", "alerts.worker_status": "analyst",
     "alerts.alerts_page": "analyst", "alerts.list_alerts": "analyst", "alerts.alert_detail": "analyst",
     "alerts.alert_action": "analyst", "alerts.add_comment": "analyst",
+    "alerts.blocked_page": "analyst", "alerts.list_blocked": "analyst",
 }
 LOGIN_CSRF = "login_csrf"
 COOKIE_SECURE = os.getenv("COOKIE_SECURE") == "1"

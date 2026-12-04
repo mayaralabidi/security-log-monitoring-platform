@@ -79,3 +79,14 @@ def alerts():
         col.create_index("rule_id")
         _cache["alerts"] = col
     return col
+
+
+def blocked_ips():
+    """IP addresses blocked by a rule or by an admin. A block is a record, not a firewall rule."""
+    col = _cache.get("blocked_ips")
+    if col is None:
+        col = _db()["blocked_ips"]
+        col.create_index([("ip", 1), ("expires_at", -1)])
+        col.create_index([("created_at", -1)])
+        _cache["blocked_ips"] = col
+    return col
