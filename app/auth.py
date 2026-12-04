@@ -51,6 +51,7 @@ POLICY = {
     "preview_upload": "analyst", "confirm_upload": "analyst", "discard_upload": "analyst",
     "list_all": "analyst", "one_status": "analyst", "kibana_page": "analyst", "kibana_status": "analyst",
     "api_v1.files": "analyst", "api_v1.file_preview": "analyst",
+    "alerts.list_rules": "analyst", "alerts.worker_status": "analyst",
 }
 LOGIN_CSRF = "login_csrf"
 COOKIE_SECURE = os.getenv("COOKIE_SECURE") == "1"

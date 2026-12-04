@@ -58,3 +58,24 @@ def audit():
         _cache["audit"] = col
     return col
 
+
+
+def rules():
+    """Alert rules. One document per rule, unique by lowercase name."""
+    col = _cache.get("rules")
+    if col is None:
+        col = _db()["rules"]
+        col.create_index("name_key", unique=True)
+        _cache["rules"] = col
+    return col
+
+
+def alerts():
+    """Alerts raised by the worker."""
+    col = _cache.get("alerts")
+    if col is None:
+        col = _db()["alerts"]
+        col.create_index([("status", 1), ("raised_at", -1)])
+        col.create_index("rule_id")
+        _cache["alerts"] = col
+    return col
