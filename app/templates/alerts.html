@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Alerts{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+  <div>
+    <h1 class="h3 mb-1">Alerts</h1>
+    <p class="text-secondary mb-0">Raised by the alert worker from the active rules.</p>
+  </div>
+  <div class="d-flex align-items-center gap-2">
+    <span id="worker" class="badge text-bg-secondary">Worker: checking</span>
+    {% if user and user.role == 'admin' %}<a class="btn btn-primary" href="/alerts/rules">Manage rules</a>{% endif %}
+  </div>
+</div>
+<div id="tabs" class="d-flex flex-wrap gap-2 mb-3">
+  <button class="btn btn-sm" data-status="open">Open (<span id="c-open">0</span>)</button>
+  <button class="btn btn-sm" data-status="acknowledged">Acknowledged (<span id="c-acknowledged">0</span>)</button>
+  <button class="btn btn-sm" data-status="snoozed">Snoozed (<span id="c-snoozed">0</span>)</button>
+  <button class="btn btn-sm" data-status="resolved">Resolved (<span id="c-resolved">0</span>)</button>
+</div>
+<div id="err" class="alert alert-danger d-none" role="alert"></div>
+<div class="card card-body">
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead><tr><th>Raised (UTC)</th><th>Severity</th><th>Rule</th><th>Source</th><th class="text-end">Events</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <div class="d-flex align-items-center gap-3 mt-3">
+    <button id="prev" class="btn btn-outline-secondary btn-sm" disabled>Previous</button>
+    <button id="next" class="btn btn-outline-secondary btn-sm" disabled>Next</button>
+    <span id="pager" class="text-secondary small"></span>
+  </div>
+</div>
+
+<div class="modal fade" id="detail" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
+  <div class="modal-header"><h2 class="modal-title h5" id="d-title"></h2>
+    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+  <div class="modal-body">
+    <dl class="row mb-3" id="d-fields"></dl>
+    <h3 class="h6">Comments</h3>
+    <ul class="list-unstyled" id="d-comments"></ul>
+    <form id="d-form" class="d-flex gap-2">
+      <input class="form-control" id="d-text" maxlength="500" placeholder="Add a comment" autocomplete="off" required>
+      <button class="btn btn-primary" type="submit">Add</button>
+    </form>
+  </div>
+</div></div></div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}"></script>
+<script src="{{ url_for('static', filename='alerts.js') }}"></script>
+{% endblock %}
