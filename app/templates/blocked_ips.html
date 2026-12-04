@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Blocked IPs{% endblock %}
+{% block content %}
+<div id="wrap" data-admin="{{ '1' if user and user.role == 'admin' else '0' }}"></div>
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+  <div>
+    <h1 class="h3 mb-1">Blocked IPs</h1>
+    <p class="text-secondary mb-0">Addresses blocked by an alert rule or by an admin. Each block ends by itself. A block is a record in the application: it does not change any firewall.</p>
+  </div>
+  <a class="btn btn-outline-secondary" href="/alerts">Back to alerts</a>
+</div>
+<div id="err" class="alert alert-danger d-none" role="alert"></div>
+<div class="row g-3 mb-3">
+  <div class="{{ 'col-lg-8' if user and user.role == 'admin' else 'col-12' }}">
+    <div class="card card-body h-100">
+      <h2 class="h6">Active blocks (<span id="n-active">0</span>)</h2>
+      <div class="table-responsive"><table class="table align-middle mb-0">
+        <thead><tr><th>Source IP</th><th>Reason</th><th>Blocked by</th><th>Time left</th><th></th></tr></thead>
+        <tbody id="active"></tbody></table></div>
+    </div>
+  </div>
+  {% if user and user.role == 'admin' %}
+  <div class="col-lg-4">
+    <form id="form" class="card card-body h-100">
+      <h2 class="h6">Block an IP manually</h2>
+      <label class="form-label" for="ip">Source IP</label>
+      <input class="form-control font-monospace mb-2" id="ip" maxlength="45" autocomplete="off" required>
+      <label class="form-label" for="reason">Reason</label>
+      <input class="form-control mb-2" id="reason" maxlength="100" autocomplete="off" required>
+      <label class="form-label" for="minutes">Block for</label>
+      <select class="form-select mb-3" id="minutes"><option value="60">1 hour</option><option value="240">4 hours</option><option value="1440">24 hours</option></select>
+      <button class="btn btn-primary" type="submit">Block</button>
+      <div class="form-text mt-2">Visible to the Admin role only.</div>
+    </form>
+  </div>
+  {% endif %}
+</div>
+<div class="card card-body mb-4">
+  <h2 class="h6">History (<span id="n-history">0</span>)</h2>
+  <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+    <thead><tr><th>Source IP</th><th>Reason</th><th>Blocked by</th><th>From (UTC)</th><th>End</th></tr></thead>
+    <tbody id="history"></tbody></table></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='blocked.js') }}"></script>
+{% endblock %}

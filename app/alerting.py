@@ -2,6 +2,8 @@
 
 No Flask in this module. Rules look at behaviour (counts, patterns, silence), never at the simulator's attack_type label.
 """
+import ipaddress
+import logging
 import re
 from datetime import datetime, timedelta, timezone
 
@@ -127,7 +129,36 @@ def evaluate_live(es, rule):
     return [{"key": str(b["key"]), "count": b["doc_count"]} for b in r["aggregations"]["g"]["buckets"]]
 
 
-def fire(rds, alerts_col, rule, hit):
+BLOCK_MINUTES = (60, 240, 1440)
+_log = logging.getLogger("alerting")
+
+
+def block_problem(ip):
+    """None when the address can be blocked, else a message."""
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return "Not a valid IP address."
+    if a.is_loopback or a.is_unspecified or a.is_multicast or a.is_link_local:
+        return "This address cannot be blocked."
+    return None
+
+
+def record_block(col, ip, reason, source, by, minutes=60):
+    """Record a block unless the address is already blocked. True when a new block was recorded."""
+    if block_problem(ip):
+        return False
+    ip = str(ipaddress.ip_address(ip))
+    now = datetime.now(timezone.utc)
+    if col.find_one({"ip": ip, "released_at": None, "expires_at": {"$gt": now}}):
+        return False
+    col.insert_one({"ip": ip, "reason": reason[:100], "source": source, "blocked_by": by,
+                    "created_at": now, "expires_at": now + timedelta(minutes=minutes),
+                    "released_at": None, "released_by": None})
+    return True
+
+
+def fire(rds, alerts_col, rule, hit, blocked_col=None):
     """Raise an alert unless the cooldown for this rule and key is still running."""
     if not rds.set(f"alertcool:{rule['_id']}:{hit['key']}", "1", nx=True, ex=int(rule["cooldown_minutes"]) * 60):
         return False
@@ -136,16 +167,21 @@ def fire(rds, alerts_col, rule, hit):
         "key": hit["key"], "group_by": rule["group_by"], "count": hit["count"],
         "window_minutes": rule["window_minutes"], "status": "open", "block_ip": bool(rule.get("block_ip")),
         "raised_at": datetime.now(timezone.utc), "comments": []})
+    if blocked_col is not None and rule.get("block_ip") and rule.get("group_by") == "source.ip":
+        try:
+            record_block(blocked_col, hit["key"], "Rule: " + rule["name"], "rule", "alert worker")
+        except Exception:
+            _log.exception("could not record the block for %s", hit["key"])
     return True
 
 
-def run_once(es, rds, rules_col, alerts_col, log):
+def run_once(es, rds, rules_col, alerts_col, blocked_col, log):
     fired = 0
     for rule in rules_col.find({"active": True}):
         rule["_id"] = str(rule["_id"])
         try:
             for hit in evaluate_live(es, rule):
-                if fire(rds, alerts_col, rule, hit):
+                if fire(rds, alerts_col, rule, hit, blocked_col):
                     fired += 1
         except Exception:
             log.exception("rule %r failed", rule.get("name"))
