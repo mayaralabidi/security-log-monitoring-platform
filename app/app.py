@@ -37,6 +37,8 @@ from auth import init_auth  # noqa: E402
 init_auth(app)
 from admin import bp as admin_bp  # noqa: E402
 app.register_blueprint(admin_bp)
+from alert_api import bp as alerts_bp  # noqa: E402
+app.register_blueprint(alerts_bp)
 
 
 def error(message, status, **extra):
