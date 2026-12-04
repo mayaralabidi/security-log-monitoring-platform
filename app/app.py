@@ -35,6 +35,8 @@ from api_v1 import bp as api_v1, bump_cache  # noqa: E402
 app.register_blueprint(api_v1)
 from auth import init_auth  # noqa: E402
 init_auth(app)
+from docs import init_docs  # noqa: E402
+init_docs(app)
 from admin import bp as admin_bp  # noqa: E402
 app.register_blueprint(admin_bp)
 from alert_api import bp as alerts_bp  # noqa: E402

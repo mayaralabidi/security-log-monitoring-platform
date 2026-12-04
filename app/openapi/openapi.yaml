@@ -1,0 +1,677 @@
+openapi: 3.0.3
+info:
+  title: SecLog Monitor API
+  version: 1.0.0
+  description: |
+    Security log ingestion, search, alerting and account administration.
+
+    **Authentication:** session cookie obtained through `POST /login` (HTML form, CSRF protected).
+    **CSRF:** every POST, PATCH and DELETE needs the `X-CSRF-Token` header (value of the page's
+    `csrf-token` meta tag). The docs page adds it automatically.
+    **Roles:** `viewer`, `analyst`, `admin`. Endpoints list the minimum role expected.
+    **Lockout:** 5 failed logins lock the account/IP for 15 minutes (HTTP 429, `Retry-After`).
+servers:
+  - url: /
+tags:
+  - name: System
+  - name: Logs
+  - name: Uploads
+  - name: Alerts
+  - name: Blocked IPs
+  - name: Administration
+security:
+  - sessionCookie: []
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: session
+      description: Session cookie set after login. The cookie name may differ in your config.
+    csrfToken:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+  parameters:
+    UploadId:
+      name: upload_id
+      in: path
+      required: true
+      schema: { type: string }
+    AlertId:
+      name: aid
+      in: path
+      required: true
+      schema: { type: string }
+    RuleId:
+      name: rid
+      in: path
+      required: true
+      schema: { type: string }
+    BlockId:
+      name: bid
+      in: path
+      required: true
+      schema: { type: string }
+    Username:
+      name: name
+      in: path
+      required: true
+      schema: { type: string }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    Size:
+      name: size
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+  responses:
+    Unauthorized:
+      description: Not logged in (browser requests are redirected to `/login`).
+    Forbidden:
+      description: Role not allowed, or missing/invalid CSRF token.
+    BadRequest:
+      description: Validation error or invalid CSRF token.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Resource not found.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TooManyRequests:
+      description: Locked out after too many failed attempts.
+      headers:
+        Retry-After:
+          { schema: { type: integer }, description: Seconds until retry. }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+    Object:
+      type: object
+      additionalProperties: true
+    List:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Object" }
+        total: { type: integer }
+      additionalProperties: true
+    Role:
+      type: string
+      enum: [viewer, analyst, admin]
+    UserCreate:
+      type: object
+      required: [username, password, role]
+      properties:
+        username: { type: string }
+        password: { type: string, format: password }
+        role: { $ref: "#/components/schemas/Role" }
+    UserUpdate:
+      type: object
+      properties:
+        role: { $ref: "#/components/schemas/Role" }
+        active: { type: boolean }
+    PasswordReset:
+      type: object
+      required: [password]
+      properties:
+        password: { type: string, format: password }
+    AlertAction:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          description: Verify allowed values in alert_api.py (acknowledge, resolve, snooze...).
+    Comment:
+      type: object
+      required: [text]
+      properties:
+        text: { type: string }
+    AlertRule:
+      type: object
+      description: Threshold rule. Verify the exact fields in alert_api.py / validation.py.
+      additionalProperties: true
+      properties:
+        name: { type: string }
+        enabled: { type: boolean }
+    BlockCreate:
+      type: object
+      required: [ip]
+      properties:
+        ip: { type: string, example: 203.0.113.7 }
+        reason: { type: string }
+    SavedSearch:
+      type: object
+      additionalProperties: true
+      properties:
+        name: { type: string }
+        query: { type: string }
+    UploadForm:
+      type: object
+      required: [file]
+      properties:
+        file: { type: string, format: binary }
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Liveness check (public)
+      security: []
+      responses:
+        "200": { description: OK }
+  /api/v1/health:
+    get:
+      tags: [System]
+      summary: Health of dependencies (Elasticsearch, MongoDB, Redis)
+      responses:
+        "200":
+          description: Dependency status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Object" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/kibana/status:
+    get:
+      tags: [System]
+      summary: Kibana availability
+      responses:
+        "200":
+          description: Status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Object" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/logs:
+    get:
+      tags: [Logs]
+      summary: Search logs (viewer)
+      description: Query parameter names below are assumptions; confirm in api_v1.py.
+      parameters:
+        - {
+            name: q,
+            in: query,
+            schema: { type: string },
+            description: Search text.,
+          }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/Size" }
+      responses:
+        "200":
+          description: Matching log entries
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/List" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/logs/export.csv:
+    get:
+      tags: [Logs]
+      summary: Export search results as CSV
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+      responses:
+        "200":
+          description: CSV file
+          content:
+            text/csv:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/logs/{log_id}:
+    get:
+      tags: [Logs]
+      summary: Single log entry
+      parameters:
+        - { name: log_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Log entry
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Object" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/stats:
+    get:
+      tags: [Logs]
+      summary: Aggregate statistics
+      responses:
+        "200":
+          description: Statistics
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Object" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/searches:
+    get:
+      tags: [Logs]
+      summary: List saved searches
+      responses:
+        "200":
+          description: Saved searches
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/List" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Logs]
+      summary: Save a search
+      security: [{ sessionCookie: [], csrfToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SavedSearch" }
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Object" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/files:
+    get:
+      tags: [Uploads]
+      summary: List ingested files
+      responses:
+        "200":
+          description: Files
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/List" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/files/{upload_id}/preview:
+    get:
+      tags: [Uploads]
+      summary: Preview of an ingested file
+      parameters:
+        - { $ref: "#/components/parameters/UploadId" }
+      responses:
+        "200":
+          description: Preview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Object" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/uploads:
+    get:
+      tags: [Uploads]
+      summary: List uploads
+      responses:
+        "200":
+          description: Uploads
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/List" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Uploads]
+      summary: Upload a log file (analyst)
+      security: [{ sessionCookie: [], csrfToken: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/UploadForm" }
+      responses:
+        "200":
+          description: Upload accepted, awaiting confirmation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Object" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/uploads/{upload_id}/preview:
+    get:
+      tags: [Uploads]
+      summary: Preview a pending upload
+      parameters:
+        - { $ref: "#/components/parameters/UploadId" }
+      responses:
+        "200":
+          description: Preview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Object" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/uploads/{upload_id}/status:
+    get:
+      tags: [Uploads]
+      summary: Ingestion status
+      parameters:
+        - { $ref: "#/components/parameters/UploadId" }
+      responses:
+        "200":
+          description: Status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Object" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/uploads/{upload_id}/confirm:
+    post:
+      tags: [Uploads]
+      summary: Confirm a pending upload and start ingestion (analyst)
+      security: [{ sessionCookie: [], csrfToken: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/UploadId" }
+      responses:
+        "200":
+          description: Ingestion started
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Object" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/uploads/{upload_id}:
+    delete:
+      tags: [Uploads]
+      summary: Discard an upload (analyst)
+      security: [{ sessionCookie: [], csrfToken: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/UploadId" }
+      responses:
+        "200": { description: Discarded }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/alerts:
+    get:
+      tags: [Alerts]
+      summary: List alerts
+      parameters:
+        - {
+            name: status,
+            in: query,
+            schema: { type: string },
+            description: Filter by status (assumed).,
+          }
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/Size" }
+      responses:
+        "200":
+          description: Alerts
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/List" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/alerts/worker:
+    get:
+      tags: [Alerts]
+      summary: Alert worker status
+      responses:
+        "200":
+          description: Worker status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Object" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/alerts/rules:
+    get:
+      tags: [Alerts]
+      summary: List alert rules
+      responses:
+        "200":
+          description: Rules
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/List" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Alerts]
+      summary: Create an alert rule (analyst)
+      security: [{ sessionCookie: [], csrfToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AlertRule" }
+      responses:
+        "200":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Object" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/alerts/rules/test:
+    post:
+      tags: [Alerts]
+      summary: Dry-run a rule without saving it
+      security: [{ sessionCookie: [], csrfToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AlertRule" }
+      responses:
+        "200":
+          description: Test result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Object" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/alerts/rules/{rid}:
+    patch:
+      tags: [Alerts]
+      summary: Update or enable/disable a rule (analyst)
+      security: [{ sessionCookie: [], csrfToken: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/RuleId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AlertRule" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Object" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/alerts/{aid}:
+    get:
+      tags: [Alerts]
+      summary: Alert detail
+      parameters:
+        - { $ref: "#/components/parameters/AlertId" }
+      responses:
+        "200":
+          description: Alert
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Object" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/alerts/{aid}/action:
+    post:
+      tags: [Alerts]
+      summary: Acknowledge, resolve or snooze an alert (analyst)
+      security: [{ sessionCookie: [], csrfToken: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/AlertId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AlertAction" }
+      responses:
+        "200":
+          description: Updated alert
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Object" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/alerts/{aid}/comments:
+    post:
+      tags: [Alerts]
+      summary: Comment on an alert (analyst)
+      security: [{ sessionCookie: [], csrfToken: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/AlertId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Comment" }
+      responses:
+        "200":
+          description: Comment added
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Object" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/blocked-ips:
+    get:
+      tags: [Blocked IPs]
+      summary: List blocked IPs
+      responses:
+        "200":
+          description: Blocked IPs
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/List" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Blocked IPs]
+      summary: Block an IP address (analyst/admin)
+      security: [{ sessionCookie: [], csrfToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BlockCreate" }
+      responses:
+        "200":
+          description: Blocked
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Object" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/blocked-ips/{bid}/release:
+    post:
+      tags: [Blocked IPs]
+      summary: Release a blocked IP (analyst/admin)
+      security: [{ sessionCookie: [], csrfToken: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/BlockId" }
+      responses:
+        "200": { description: Released }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/admin/users:
+    get:
+      tags: [Administration]
+      summary: List accounts (admin)
+      responses:
+        "200":
+          description: Accounts (password hashes are never returned)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/List" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Administration]
+      summary: Create an account (admin)
+      security: [{ sessionCookie: [], csrfToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserCreate" }
+      responses:
+        "200":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Object" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/admin/users/{name}:
+    patch:
+      tags: [Administration]
+      summary: Change role or activate/deactivate an account (admin)
+      security: [{ sessionCookie: [], csrfToken: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/Username" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserUpdate" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Object" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/admin/users/{name}/password:
+    post:
+      tags: [Administration]
+      summary: Reset an account password (admin)
+      security: [{ sessionCookie: [], csrfToken: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/Username" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasswordReset" }
+      responses:
+        "200": { description: Password changed }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/admin/audit:
+    get:
+      tags: [Administration]
+      summary: Security audit trail (admin)
+      parameters:
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/Size" }
+      responses:
+        "200":
+          description: Audit events (login, failures, lockouts, logouts)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/List" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
