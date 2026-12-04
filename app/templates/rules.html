@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Alert rules{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+  <div>
+    <h1 class="h3 mb-1">Alert rules</h1>
+    <p class="text-secondary mb-0">Admin only. The alert worker checks each active rule every minute.</p>
+  </div>
+  <a class="btn btn-outline-secondary" href="/alerts">Back to alerts</a>
+</div>
+<div id="err" class="alert alert-danger d-none" role="alert"></div>
+<div class="row g-3 mb-3">
+  <div class="col-lg-8"><form id="form" class="card card-body">
+    <h2 class="h6" id="form-title">New rule</h2>
+    <div class="row g-3">
+      <div class="col-md-8"><label class="form-label" for="name">Rule name</label><input class="form-control" id="name" maxlength="80" required></div>
+      <div class="col-md-4"><label class="form-label" for="kind">Kind</label>
+        <select class="form-select" id="kind"><option value="threshold">Threshold</option><option value="regex">Text pattern</option><option value="silence">Silence</option></select></div>
+      <div class="col-12"><label class="form-label" for="description">Description (optional)</label><input class="form-control" id="description" maxlength="300"></div>
+      <div class="col-md-3"><label class="form-label" for="f-action">Event type</label>
+        <select class="form-select" id="f-action"><option value="">Any</option><option value="login">login</option><option value="web_request">web_request</option><option value="unknown">unknown</option></select></div>
+      <div class="col-md-3"><label class="form-label" for="f-outcome">Outcome</label>
+        <select class="form-select" id="f-outcome"><option value="">Any</option><option value="failure">failure</option><option value="success">success</option><option value="unknown">unknown</option></select></div>
+      <div class="col-md-3"><label class="form-label" for="f-level">Level</label>
+        <select class="form-select" id="f-level"><option value="">Any</option><option>DEBUG</option><option>INFO</option><option>WARNING</option><option>ERROR</option><option>CRITICAL</option></select></div>
+      <div class="col-md-3"><label class="form-label" for="f-service">Service</label>
+        <select class="form-select" id="f-service"><option value="">Any</option><option value="auth">auth</option><option value="webapp">webapp</option></select></div>
+      <div class="col-12" id="g-pattern"><label class="form-label" for="pattern">Text pattern (regular expression, searched in the raw line)</label><input class="form-control font-monospace" id="pattern" maxlength="100"></div>
+      <div class="col-md-4" id="g-group"><label class="form-label" for="group_by">Group by</label>
+        <select class="form-select" id="group_by"><option value="none">Nothing</option><option value="source.ip" selected>Source IP</option><option value="user.name">User</option></select></div>
+      <div class="col-md-4" id="g-threshold"><label class="form-label" for="threshold">Threshold (events)</label><input class="form-control" id="threshold" type="number" min="1" max="100000" value="10"></div>
+      <div class="col-md-4"><label class="form-label" for="window">Time window</label>
+        <select class="form-select" id="window"><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="60">1 hour</option><option value="1440">24 hours</option></select></div>
+      <div class="col-md-4"><label class="form-label" for="severity">Alert severity</label>
+        <select class="form-select" id="severity"><option value="low">Low</option><option value="medium">Medium</option><option value="high" selected>High</option><option value="critical">Critical</option></select></div>
+      <div class="col-md-4"><label class="form-label" for="cooldown">Cooldown (minutes)</label><input class="form-control" id="cooldown" type="number" min="1" max="1440" value="30"></div>
+      <div class="col-12">
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="block"><label class="form-check-label" for="block">Block the source IP for 1 hour (needs Group by Source IP)</label></div>
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="active"><label class="form-check-label" for="active">Rule is active</label></div>
+      </div>
+    </div>
+    <div class="d-flex gap-2 mt-3">
+      <button class="btn btn-primary" type="submit">Save rule</button>
+      <button class="btn btn-outline-secondary" type="button" id="test">Test on last 24 h</button>
+      <button class="btn btn-outline-secondary" type="button" id="cancel">Cancel</button>
+    </div>
+  </form></div>
+  <div class="col-lg-4">
+    <div class="card card-body mb-3"><h2 class="h6">In plain words</h2><p class="mb-0" id="plain"></p></div>
+    <div class="card card-body"><h2 class="h6">Test result</h2><div id="result" class="text-secondary">Run a test to see how often this rule would have fired.</div></div>
+  </div>
+</div>
+<div class="card card-body mb-4"><h2 class="h6">Existing rules</h2>
+  <div class="table-responsive"><table class="table align-middle mb-0">
+    <thead><tr><th>Name</th><th>Kind</th><th>Condition</th><th>Severity</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody id="rows"></tbody></table></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='rules.js') }}"></script>
+{% endblock %}
