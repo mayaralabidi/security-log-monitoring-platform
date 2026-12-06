@@ -257,3 +257,7 @@ dt { color: var(--slm-muted); font-weight: 600; }
 .slm-results .table > tbody > tr.sel > * { background-color: var(--slm-active-bg); }
 
 div#recent { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--slm-border); }
+
+/* ===== Patch 7: alerts page, status filter pills ===== */
+.slm-filter { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+.slm-filter .btn { border-radius: 2rem; padding: .3rem .9rem; font-size: .85rem; }

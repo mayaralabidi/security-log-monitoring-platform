@@ -182,11 +182,6 @@ def alerts_page():
     return render_template("alerts.html")
 
 
-@bp.get("/alerts/rules")
-def rules_page():
-    return render_template("rules.html")
-
-
 @bp.get("/api/alerts")
 def list_alerts():
     status = request.args.get("status", "open")
@@ -278,11 +273,6 @@ def block_view(d, now):
             "minutes_left": max(0, int((d["expires_at"] - now).total_seconds() // 60)) if active else 0,
             "total_minutes": max(1, int((d["expires_at"] - d["created_at"]).total_seconds() // 60)),
             "released_by": d.get("released_by"), "released_at": iso(d.get("released_at"))}
-
-
-@bp.get("/blocked-ips")
-def blocked_page():
-    return render_template("blocked_ips.html")
 
 
 @bp.get("/api/blocked-ips")
