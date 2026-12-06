@@ -1,40 +1,52 @@
 <!doctype html>
-<html lang="en" data-bs-theme="light">
+<html lang="en" data-bs-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Sign in · SecLog Monitor</title>
-    <script nonce="{{ csp_nonce }}">try{var t=localStorage.getItem("theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.setAttribute("data-bs-theme",t)}catch(e){}</script>
+    <script nonce="{{ csp_nonce }}">try{var t=localStorage.getItem("theme")||"dark";document.documentElement.setAttribute("data-bs-theme",t)}catch(e){}</script>
     <link href="/static/vendor/bootstrap.min.css" rel="stylesheet" />
     <link href="{{ url_for('static', filename='theme.css') }}" rel="stylesheet" />
   </head>
-  <body class="d-flex flex-column min-vh-100">
-    <nav class="navbar slm-nav mb-4">
-      <div class="container" style="max-width: 1100px"><span class="navbar-brand">SecLog Monitor</span></div>
-    </nav>
-    <main class="container flex-grow-1" style="max-width: 480px">
-      <div class="card card-body">
-        <h1 class="h3">Sign in</h1>
-        <p class="text-secondary">Use the account created by your administrator.</p>
-        {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
-        <form method="post" action="/login">
-          <input type="hidden" name="csrf_token" value="{{ token }}" />
-          <input type="hidden" name="next" value="{{ next }}" />
-          <div class="mb-3">
-            <label class="form-label" for="username">Username</label>
-            <input class="form-control" id="username" name="username" maxlength="64" autocomplete="username" required autofocus />
-          </div>
-          <div class="mb-2">
-            <label class="form-label" for="password">Password</label>
-            <input class="form-control" id="password" name="password" type="password" maxlength="256" autocomplete="current-password" required />
-          </div>
-          <div class="form-text mb-3">Passwords are hashed. Sessions expire after 8 hours of inactivity.</div>
-          <button class="btn btn-primary w-100" type="submit">Sign in</button>
-        </form>
-      </div>
-    </main>
-    <footer class="slm-foot py-3 mt-4">
-      <div class="container" style="max-width: 1100px">SecLog Monitor v1.0</div>
-    </footer>
+  <body>
+    {% include "_icons.html" %}
+    <div class="slm-login">
+      <section class="slm-hero" aria-hidden="true">
+        <svg class="i slm-hero-logo"><use href="#i-shield"/></svg>
+        <div class="slm-hero-name">SecLog Monitor</div>
+        <div class="slm-hero-tag">Detect · Analyze · Respond</div>
+      </section>
+      <main class="slm-login-side">
+        <button id="theme-toggle" type="button" class="slm-iconbtn slm-login-theme" aria-label="Toggle theme">
+          <span class="t-sun"><svg class="i"><use href="#i-sun"/></svg></span><span class="t-moon"><svg class="i"><use href="#i-moon"/></svg></span>
+        </button>
+        <div class="slm-login-card">
+          <h1 class="h3">Sign in</h1>
+          <p class="text-secondary">Use the account created by your administrator.</p>
+          {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+          <form method="post" action="/login">
+            <input type="hidden" name="csrf_token" value="{{ token }}" />
+            <input type="hidden" name="next" value="{{ next }}" />
+            <div class="mb-3">
+              <label class="form-label" for="username">Username</label>
+              <input class="form-control" id="username" name="username" maxlength="64" autocomplete="username" placeholder="Enter your username" required autofocus />
+            </div>
+            <div class="mb-3">
+              <label class="form-label" for="password">Password</label>
+              <input class="form-control" id="password" name="password" type="password" maxlength="256" autocomplete="current-password" placeholder="Enter your password" required />
+            </div>
+            <div class="slm-roles mb-3">
+              <div class="slm-roles-title">Roles after sign in</div>
+              <div class="slm-role"><span class="slm-pill" data-r="viewer">Viewer</span><span>Reads the overview, searches logs and exports results.</span></div>
+              <div class="slm-role"><span class="slm-pill" data-r="analyst">Analyst</span><span>Also uploads files, follows ingestion, views Kibana and handles alerts.</span></div>
+              <div class="slm-role"><span class="slm-pill" data-r="admin">Admin</span><span>Also manages users, alert rules and blocked IPs.</span></div>
+            </div>
+            <div class="form-text mb-3">Passwords are hashed. Sessions expire after 8 hours of inactivity.</div>
+            <button class="btn btn-primary w-100" type="submit">Sign in</button>
+          </form>
+        </div>
+      </main>
+    </div>
+    <script src="{{ url_for('static', filename='theme.js') }}"></script>
   </body>
 </html>
