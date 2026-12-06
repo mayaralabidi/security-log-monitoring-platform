@@ -4,50 +4,150 @@
 <div class="slm-pagehead">
   <div>
     <h1 class="slm-h1">Alerts</h1>
-    <p class="text-secondary mb-0">Monitor and manage security alerts raised by the worker from the active rules.</p>
+    <p class="text-secondary mb-0">Monitor and manage security alerts, blocked addresses and alert rules.</p>
   </div>
-  <div class="d-flex align-items-center gap-2">
-    <span id="worker" class="badge text-bg-secondary">Worker: checking</span>
-    <a class="btn btn-outline-secondary" href="/blocked-ips">Blocked IPs</a>
-    {% if user and user.role == 'admin' %}<a class="btn btn-primary" href="/alerts/rules">Manage rules</a>{% endif %}
-  </div>
+  <span id="al-worker" class="badge text-bg-secondary">Worker: checking</span>
 </div>
-<div id="tabs" class="slm-tabs">
-  <button class="btn btn-sm" data-status="open">Open (<span id="c-open">0</span>)</button>
-  <button class="btn btn-sm" data-status="acknowledged">Acknowledged (<span id="c-acknowledged">0</span>)</button>
-  <button class="btn btn-sm" data-status="snoozed">Snoozed (<span id="c-snoozed">0</span>)</button>
-  <button class="btn btn-sm" data-status="resolved">Resolved (<span id="c-resolved">0</span>)</button>
+<div id="tabs" class="slm-tabs" role="tablist">
+  <button type="button" class="btn btn-sm" role="tab" data-tab="alerts">Alerts</button>
+  <button type="button" class="btn btn-sm" role="tab" data-tab="blocked">Blocked IPs</button>
+  {% if user and user.role == 'admin' %}<button type="button" class="btn btn-sm" role="tab" data-tab="rules">Rules</button>{% endif %}
 </div>
-<div id="err" class="alert alert-danger d-none" role="alert"></div>
+
+<section id="tab-alerts">
+<div id="al-tabs" class="slm-filter">
+  <button class="btn btn-sm" data-status="open">Open (<span id="al-c-open">0</span>)</button>
+  <button class="btn btn-sm" data-status="acknowledged">Acknowledged (<span id="al-c-acknowledged">0</span>)</button>
+  <button class="btn btn-sm" data-status="snoozed">Snoozed (<span id="al-c-snoozed">0</span>)</button>
+  <button class="btn btn-sm" data-status="resolved">Resolved (<span id="al-c-resolved">0</span>)</button>
+</div>
+<div id="al-err" class="alert alert-danger d-none" role="alert"></div>
 <div class="card card-body">
   <div class="table-responsive">
     <table class="table align-middle mb-0">
       <thead><tr><th>Raised (UTC)</th><th>Severity</th><th>Rule</th><th>Source</th><th class="text-end">Events</th><th>Status</th><th>Actions</th></tr></thead>
-      <tbody id="rows"></tbody>
+      <tbody id="al-rows"></tbody>
     </table>
   </div>
   <div class="d-flex align-items-center gap-3 mt-3">
-    <button id="prev" class="btn btn-outline-secondary btn-sm" disabled>Previous</button>
-    <button id="next" class="btn btn-outline-secondary btn-sm" disabled>Next</button>
-    <span id="pager" class="text-secondary small"></span>
+    <button id="al-prev" class="btn btn-outline-secondary btn-sm" disabled>Previous</button>
+    <button id="al-next" class="btn btn-outline-secondary btn-sm" disabled>Next</button>
+    <span id="al-pager" class="text-secondary small"></span>
   </div>
 </div>
 
-<div class="modal fade" id="detail" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
-  <div class="modal-header"><h2 class="modal-title h5" id="d-title"></h2>
+<div class="modal fade" id="al-detail" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
+  <div class="modal-header"><h2 class="modal-title h5" id="al-d-title"></h2>
     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
   <div class="modal-body">
-    <dl class="row mb-3" id="d-fields"></dl>
+    <dl class="row mb-3" id="al-d-fields"></dl>
     <h3 class="h6">Comments</h3>
-    <ul class="list-unstyled" id="d-comments"></ul>
-    <form id="d-form" class="d-flex gap-2">
-      <input class="form-control" id="d-text" maxlength="500" placeholder="Add a comment" autocomplete="off" required>
+    <ul class="list-unstyled" id="al-d-comments"></ul>
+    <form id="al-d-form" class="d-flex gap-2">
+      <input class="form-control" id="al-d-text" maxlength="500" placeholder="Add a comment" autocomplete="off" required>
       <button class="btn btn-primary" type="submit">Add</button>
     </form>
   </div>
 </div></div></div>
+
+</section>
+
+<section id="tab-blocked" hidden>
+<div id="bl-wrap" data-admin="{{ '1' if user and user.role == 'admin' else '0' }}"></div>
+<p class="text-secondary small">Addresses blocked by an alert rule or by an admin. Each block ends by itself. A block is a record in the application: it does not change any firewall.</p>
+<div id="bl-err" class="alert alert-danger d-none" role="alert"></div>
+<div class="row g-3 mb-3">
+  <div class="{{ 'col-lg-8' if user and user.role == 'admin' else 'col-12' }}">
+    <div class="card card-body h-100">
+      <h2 class="slm-h2">Active blocks (<span id="bl-n-active">0</span>)</h2>
+      <div class="table-responsive"><table class="table align-middle mb-0">
+        <thead><tr><th>Source IP</th><th>Reason</th><th>Blocked by</th><th>Time left</th><th></th></tr></thead>
+        <tbody id="bl-active"></tbody></table></div>
+    </div>
+  </div>
+  {% if user and user.role == 'admin' %}
+  <div class="col-lg-4">
+    <form id="bl-form" class="card card-body h-100">
+      <h2 class="slm-h2">Block an IP manually</h2>
+      <label class="form-label" for="bl-ip">Source IP</label>
+      <input class="form-control font-monospace mb-2" id="bl-ip" maxlength="45" autocomplete="off" required>
+      <label class="form-label" for="bl-reason">Reason</label>
+      <input class="form-control mb-2" id="bl-reason" maxlength="100" autocomplete="off" required>
+      <label class="form-label" for="bl-minutes">Block for</label>
+      <select class="form-select mb-3" id="bl-minutes"><option value="60">1 hour</option><option value="240">4 hours</option><option value="1440">24 hours</option></select>
+      <button class="btn btn-primary" type="submit">Block</button>
+      <div class="form-text mt-2">Visible to the Admin role only.</div>
+    </form>
+  </div>
+  {% endif %}
+</div>
+<div class="card card-body mb-4">
+  <h2 class="slm-h2">History (<span id="bl-n-history">0</span>)</h2>
+  <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+    <thead><tr><th>Source IP</th><th>Reason</th><th>Blocked by</th><th>From (UTC)</th><th>End</th></tr></thead>
+    <tbody id="bl-history"></tbody></table></div>
+</div>
+
+</section>
+
+{% if user and user.role == 'admin' %}
+<section id="tab-rules" hidden>
+<p class="text-secondary small">Admin only. The alert worker checks each active rule every minute.</p>
+<div id="ru-err" class="alert alert-danger d-none" role="alert"></div>
+<div class="row g-3 mb-3">
+  <div class="col-lg-8"><form id="ru-form" class="card card-body">
+    <h2 class="slm-h2" id="ru-form-title">New rule</h2>
+    <div class="row g-3">
+      <div class="col-md-8"><label class="form-label" for="ru-name">Rule name</label><input class="form-control" id="ru-name" maxlength="80" required></div>
+      <div class="col-md-4"><label class="form-label" for="ru-kind">Kind</label>
+        <select class="form-select" id="ru-kind"><option value="threshold">Threshold</option><option value="regex">Text pattern</option><option value="silence">Silence</option></select></div>
+      <div class="col-12"><label class="form-label" for="ru-description">Description (optional)</label><input class="form-control" id="ru-description" maxlength="300"></div>
+      <div class="col-md-3"><label class="form-label" for="ru-f-action">Event type</label>
+        <select class="form-select" id="ru-f-action"><option value="">Any</option><option value="login">login</option><option value="web_request">web_request</option><option value="unknown">unknown</option></select></div>
+      <div class="col-md-3"><label class="form-label" for="ru-f-outcome">Outcome</label>
+        <select class="form-select" id="ru-f-outcome"><option value="">Any</option><option value="failure">failure</option><option value="success">success</option><option value="unknown">unknown</option></select></div>
+      <div class="col-md-3"><label class="form-label" for="ru-f-level">Level</label>
+        <select class="form-select" id="ru-f-level"><option value="">Any</option><option>DEBUG</option><option>INFO</option><option>WARNING</option><option>ERROR</option><option>CRITICAL</option></select></div>
+      <div class="col-md-3"><label class="form-label" for="ru-f-service">Service</label>
+        <select class="form-select" id="ru-f-service"><option value="">Any</option><option value="auth">auth</option><option value="webapp">webapp</option></select></div>
+      <div class="col-12" id="ru-g-pattern"><label class="form-label" for="ru-pattern">Text pattern (regular expression, searched in the raw line)</label><input class="form-control font-monospace" id="ru-pattern" maxlength="100"></div>
+      <div class="col-md-4" id="ru-g-group"><label class="form-label" for="ru-group_by">Group by</label>
+        <select class="form-select" id="ru-group_by"><option value="none">Nothing</option><option value="source.ip" selected>Source IP</option><option value="user.name">User</option></select></div>
+      <div class="col-md-4" id="ru-g-threshold"><label class="form-label" for="ru-threshold">Threshold (events)</label><input class="form-control" id="ru-threshold" type="number" min="1" max="100000" value="10"></div>
+      <div class="col-md-4"><label class="form-label" for="ru-window">Time window</label>
+        <select class="form-select" id="ru-window"><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="60">1 hour</option><option value="1440">24 hours</option></select></div>
+      <div class="col-md-4"><label class="form-label" for="ru-severity">Alert severity</label>
+        <select class="form-select" id="ru-severity"><option value="low">Low</option><option value="medium">Medium</option><option value="high" selected>High</option><option value="critical">Critical</option></select></div>
+      <div class="col-md-4"><label class="form-label" for="ru-cooldown">Cooldown (minutes)</label><input class="form-control" id="ru-cooldown" type="number" min="1" max="1440" value="30"></div>
+      <div class="col-12">
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="ru-block"><label class="form-check-label" for="ru-block">Block the source IP for 1 hour (needs Group by Source IP)</label></div>
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="ru-active"><label class="form-check-label" for="ru-active">Rule is active</label></div>
+      </div>
+    </div>
+    <div class="d-flex gap-2 mt-3">
+      <button class="btn btn-primary" type="submit">Save rule</button>
+      <button class="btn btn-outline-secondary" type="button" id="ru-test">Test on last 24 h</button>
+      <button class="btn btn-outline-secondary" type="button" id="ru-cancel">Cancel</button>
+    </div>
+  </form></div>
+  <div class="col-lg-4">
+    <div class="card card-body mb-3"><h2 class="slm-h2">Rule summary</h2><p class="mb-0 slm-summary" id="ru-plain"></p></div>
+    <div class="card card-body"><h2 class="slm-h2">Test result</h2><div id="ru-result" class="text-secondary">Run a test to see how often this rule would have fired.</div></div>
+  </div>
+</div>
+<div class="card card-body mb-4"><h2 class="slm-h2">Existing rules</h2>
+  <div class="table-responsive"><table class="table align-middle mb-0">
+    <thead><tr><th>Name</th><th>Kind</th><th>Condition</th><th>Severity</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody id="ru-rows"></tbody></table></div>
+</div>
+
+</section>
+{% endif %}
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}"></script>
 <script src="{{ url_for('static', filename='alerts.js') }}"></script>
+<script src="{{ url_for('static', filename='blocked.js') }}"></script>
+{% if user and user.role == 'admin' %}<script src="{{ url_for('static', filename='rules.js') }}"></script>{% endif %}
+<script src="{{ url_for('static', filename='data.js') }}"></script>
 {% endblock %}

@@ -1,5 +1,5 @@
 (() => {
-  const $ = (id) => document.getElementById(id);
+  const $ = (id) => document.getElementById("ru-" + id);
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
   const SEV = { critical: "danger", high: "warning", medium: "info", low: "secondary" };
   let editing = null;
@@ -49,7 +49,7 @@
     $("g-threshold").classList.toggle("d-none", k === "silence");
     $("plain").textContent = summary(collect());
   }
-  document.querySelectorAll("#form input, #form select").forEach((i) => i.addEventListener("input", sync));
+  document.querySelectorAll("#ru-form input, #ru-form select").forEach((i) => i.addEventListener("input", sync));
 
   function fill(r) {
     editing = r ? r.id : null;

@@ -1,5 +1,5 @@
 (() => {
-  const $ = (id) => document.getElementById(id);
+  const $ = (id) => document.getElementById("al-" + id);
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
   const SEV = { critical: "danger", high: "warning", medium: "info", low: "secondary" };
   const STATE = { open: "info", acknowledged: "success", resolved: "secondary", snoozed: "secondary" };
@@ -54,7 +54,7 @@
       const d = await api("GET", `/api/alerts?status=${view.status}&page=${view.page}&per_page=15`);
       $("err").classList.add("d-none");
       Object.entries(d.counts).forEach(([k, v]) => { $("c-" + k).textContent = v; });
-      document.querySelectorAll("#tabs button").forEach((b) => {
+      document.querySelectorAll("#al-tabs button").forEach((b) => {
         b.className = "btn btn-sm " + (b.dataset.status === view.status ? "btn-primary" : "btn-outline-secondary");
       });
       const tb = $("rows"); tb.replaceChildren();
@@ -90,7 +90,7 @@
     catch (e) { fail(e); }
   };
 
-  document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => { view.status = b.dataset.status; view.page = 1; load(); }));
+  document.querySelectorAll("#al-tabs button").forEach((b) => b.addEventListener("click", () => { view.status = b.dataset.status; view.page = 1; load(); }));
   $("prev").onclick = () => { view.page -= 1; load(); };
   $("next").onclick = () => { view.page += 1; load(); };
 
@@ -100,5 +100,5 @@
     w.className = "badge text-bg-" + (d.running ? "success" : "danger");
   }).catch(() => {});
   load();
-  setInterval(load, 20000);
+  setInterval(() => { if (!document.getElementById("tab-alerts").hidden) load(); }, 20000);
 })();

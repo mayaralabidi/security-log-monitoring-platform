@@ -1,5 +1,5 @@
 (() => {
-  const $ = (id) => document.getElementById(id);
+  const $ = (id) => document.getElementById("bl-" + id);
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
   const admin = $("wrap").dataset.admin === "1";
   const fmt = (t) => (t ? t.replace("T", " ").slice(0, 16) : "-");
@@ -65,5 +65,5 @@
     load();
   };
   load();
-  setInterval(load, 30000);
+  setInterval(() => { if (!document.getElementById("tab-blocked").hidden) load(); }, 30000);
 })();
