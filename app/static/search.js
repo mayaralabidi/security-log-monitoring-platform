@@ -11,6 +11,8 @@ if (params.get("page")) state.page = parseInt(params.get("page"), 10) || 1;
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const fmt = t => (t || "").replace("T", " ").slice(0, 19);
+const f = $("f"), live = $("live");
+KEYS.forEach(k => { if (state[k]) f.elements[k].value = state[k]; });
 
 function qs(extra) {
   const p = new URLSearchParams();
@@ -22,7 +24,7 @@ function qs(extra) {
 
 function go(changes) {
   Object.assign(state, changes);
-  history.replaceState(null, "", "/results?" + qs());
+  history.replaceState(null, "", "/search?" + qs());
   load();
 }
 
@@ -30,7 +32,6 @@ let ctrl = null;
 async function load() {
   $("err").classList.add("d-none");
   if (!$("rows").children.length) $("summary").textContent = "Loading…";
-  $("edit").href = "/search?" + qs();
   $("export").href = "/api/v1/logs/export.csv?" + qs({live: 1});
   const chips = $("chips"); chips.replaceChildren();
   KEYS.forEach(k => { if (state[k]) chips.append(el("span", "badge text-bg-secondary", k + ": " + state[k])); });
@@ -53,7 +54,7 @@ async function load() {
   const dym = $("dym"); dym.replaceChildren(); dym.classList.add("d-none");
   if (data.did_you_mean) {
     const a = el("a", "", data.did_you_mean); a.href = "#";
-    a.onclick = e => { e.preventDefault(); go({q: data.did_you_mean, page: 1}); };
+    a.onclick = e => { e.preventDefault(); live.value = data.did_you_mean; go({q: data.did_you_mean, page: 1}); };
     dym.append(el("span", "text-secondary", "Did you mean: "), a, el("span", "text-secondary", " ?"));
     dym.classList.remove("d-none");
   }
@@ -61,11 +62,12 @@ async function load() {
   if (!data.logs.length) { const tr = el("tr"); const td = el("td", "text-secondary", "No logs match these filters."); td.colSpan = 5; tr.append(td); tb.append(tr); }
   data.logs.forEach(l => {
     const tr = el("tr");
-    tr.append(el("td", "text-nowrap font-monospace", fmt(l.time)));
+    tr.append(el("td", "text-nowrap font-monospace small", fmt(l.time)));
     const lv = el("td"); lv.append(el("span", "badge text-bg-" + (BADGE[l.level] || "secondary"), l.level || "-")); tr.append(lv);
-    tr.append(el("td", "", l.service || "-"), el("td", "", l.message || ""));
-    const act = el("td"); const b = el("button", "btn btn-sm btn-outline-primary", "Details");
-    b.onclick = () => showDetail(l.id); act.append(b); tr.append(act);
+    tr.append(el("td", "small", l.service || "-"));
+    const m = el("td", "small slm-clip", l.message || ""); m.title = l.message || ""; tr.append(m);
+    const act = el("td"); act.append(el("button", "btn btn-sm btn-outline-primary", "Details")); tr.append(act);
+    tr.onclick = () => showDetail(l.id, tr);  // the button's click bubbles up here
     tb.append(tr);
   });
   document.querySelectorAll("[data-sort]").forEach(a => {
@@ -88,18 +90,35 @@ function renderPager(page, pages) {
   item("›", page + 1, page >= pages);
 }
 
-async function showDetail(id) {
-  const dl = $("fields"); dl.replaceChildren(); $("raw").textContent = "Loading…";
-  new bootstrap.Modal($("detail")).show();
+let detailSeq = 0;
+async function showDetail(id, tr) {
+  const my = ++detailSeq;
+  document.querySelectorAll("#rows tr.sel").forEach(r => r.classList.remove("sel"));
+  if (tr) tr.classList.add("sel");
+  $("detail-empty").classList.add("d-none"); $("detail-body").classList.remove("d-none");
+  const dl = $("fields"); dl.replaceChildren(); $("d-level").replaceChildren(); $("raw").textContent = "Loading…";
   try {
     const r = await fetch("/api/v1/logs/" + encodeURIComponent(id));
     const d = await r.json();
+    if (my !== detailSeq) return;
     if (!r.ok) throw new Error(d.error || "Request failed");
-    [["Time", fmt(d.time) + " UTC"], ["Level", d.level], ["Service", d.service], ["Event", d.event], ["Outcome", d.outcome],
+    $("d-level").append(el("span", "badge text-bg-" + (BADGE[d.level] || "secondary"), d.level || "-"));
+    [["Time", fmt(d.time) + " UTC"], ["Service", d.service], ["Event", d.event], ["Outcome", d.outcome],
      ["Source IP", d.ip], ["Country", d.country], ["User", d.user], ["Index", d.index]]
-      .forEach(([k, v]) => { dl.append(el("dt", "col-sm-3", k), el("dd", "col-sm-9", v || "-")); });
+      .forEach(([k, v]) => { dl.append(el("dt", "col-sm-4", k), el("dd", "col-sm-8 text-break", v || "-")); });
     $("raw").textContent = d.raw || "(not available)";
-  } catch (e) { $("raw").textContent = e.message; }
+  } catch (e) { if (my === detailSeq) $("raw").textContent = e.message; }
+}
+function closeDetail() {
+  detailSeq++;
+  $("detail-empty").classList.remove("d-none"); $("detail-body").classList.add("d-none");
+  document.querySelectorAll("#rows tr.sel").forEach(r => r.classList.remove("sel"));
+}
+
+function saveSearch() {
+  const body = {}; KEYS.forEach(k => { if (state[k]) body[k] = state[k]; });
+  if (Object.keys(body).length)
+    fetch("/api/v1/searches", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}).then(() => loadRecent()).catch(() => {});
 }
 
 document.querySelectorAll("[data-sort]").forEach(a => a.onclick = e => {
@@ -107,18 +126,21 @@ document.querySelectorAll("[data-sort]").forEach(a => a.onclick = e => {
   const s = a.dataset.sort;
   go({sort: s, order: state.sort === s && state.order === "desc" ? "asc" : "desc", page: 1});
 });
-if (KEYS.some(k => state[k])) {  // record the search once per page open, not on sort or paging
-  const body = {}; KEYS.forEach(k => { if (state[k]) body[k] = state[k]; });
-  fetch("/api/v1/searches", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}).catch(() => {});
-}
-const live = $("live");
-live.value = state.q || "";
+["level", "service", "from", "to"].forEach(k => f.elements[k].addEventListener("change", () => {
+  go({[k]: f.elements[k].value, page: 1}); saveSearch();
+}));
+document.querySelectorAll("[data-range]").forEach(b => b.onclick = () => {
+  const from = new Date(Date.now() - parseInt(b.dataset.range, 10) * 3600e3).toISOString().slice(0, 16);
+  f.elements.from.value = from; f.elements.to.value = "";
+  go({from, to: "", page: 1}); saveSearch();
+});
+$("reset").onclick = () => {
+  KEYS.forEach(k => { f.elements[k].value = ""; delete state[k]; });
+  closeDetail(); go({page: 1});
+};
+f.addEventListener("submit", e => { e.preventDefault(); clearTimeout(tmr); go({q: live.value.trim(), page: 1}); saveSearch(); });
+
 let tmr = null;
-function saveSearch() {
-  const body = {}; KEYS.forEach(k => { if (state[k]) body[k] = state[k]; });
-  if (Object.keys(body).length)
-    fetch("/api/v1/searches", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}).catch(() => {});
-}
 live.addEventListener("input", () => {
   clearTimeout(tmr);
   tmr = setTimeout(() => {
@@ -131,4 +153,29 @@ live.addEventListener("keydown", e => {
   if (e.key === "Enter") { e.preventDefault(); clearTimeout(tmr); go({q: live.value.trim(), page: 1}); saveSearch(); }
 });
 live.addEventListener("change", saveSearch);
+if (KEYS.some(k => state[k])) saveSearch();  // record a search opened from a link once, not on sort or paging
 load();
+
+async function loadRecent() {
+  const box = $("recent");
+  try {
+    const r = await fetch("/api/v1/searches?limit=6");
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || "Request failed");
+    box.replaceChildren();
+    if (!d.searches.length) { box.classList.add("d-none"); return; }
+    box.classList.remove("d-none");
+    box.append(el("span", "text-secondary small me-1", "Recent searches"));
+    d.searches.forEach(s => {
+      const label = Object.entries(s.filters).map(([k, v]) => k === "q" ? v : k + ": " + v).join(" · ");
+      const b = el("button", "slm-chip", label.length > 40 ? label.slice(0, 38) + "…" : label);
+      b.type = "button"; b.title = fmt(s.created_at) + " UTC";
+      b.onclick = () => {
+        KEYS.forEach(k => { const v = s.filters[k] || ""; f.elements[k].value = v; if (v) state[k] = v; else delete state[k]; });
+        closeDetail(); go({page: 1});
+      };
+      box.append(b);
+    });
+  } catch (_) { box.classList.add("d-none"); }
+}
+loadRecent();

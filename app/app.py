@@ -205,16 +205,6 @@ def search_page():
     return render_template("search.html")
 
 
-@app.get("/results")
-def results_page():
-    return render_template("results.html")
-
-
-@app.get("/history")
-def history_page():
-    return render_template("history.html")
-
-
 KIBANA_URL = os.getenv("KIBANA_URL", "http://localhost:5601").rstrip("/")
 KIBANA_INTERNAL = os.getenv("KIBANA_INTERNAL_URL", "http://kibana:5601").rstrip("/")
 KIBANA_DASHBOARD_ID = os.getenv("KIBANA_DASHBOARD_ID", "ae0c621f-bcb5-4465-8b1d-7558f02470f8")

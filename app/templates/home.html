@@ -55,7 +55,6 @@
   <div class="col-6 col-lg-3"><a class="slm-tile" href="/upload"><svg class="i"><use href="#i-upload"/></svg><span>Upload a file</span><svg class="i go"><use href="#i-arrow"/></svg></a></div>
   {% endif %}
   <div class="col-6 col-lg-3"><a class="slm-tile" href="/search"><svg class="i"><use href="#i-search"/></svg><span>Search logs</span><svg class="i go"><use href="#i-arrow"/></svg></a></div>
-  <div class="col-6 col-lg-3"><a class="slm-tile" href="/history"><svg class="i"><use href="#i-history"/></svg><span>Search history</span><svg class="i go"><use href="#i-arrow"/></svg></a></div>
   {% if user and user.role in ("analyst", "admin") %}
   <div class="col-6 col-lg-3"><a class="slm-tile" href="/kibana"><svg class="i"><use href="#i-chart"/></svg><span>Open Kibana</span><svg class="i go"><use href="#i-arrow"/></svg></a></div>
   {% endif %}
