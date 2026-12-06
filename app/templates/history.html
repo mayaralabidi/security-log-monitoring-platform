@@ -24,8 +24,8 @@
       d.searches.forEach(s => {
         const tr = el("tr");
         tr.append(el("td", "text-nowrap font-monospace", s.created_at.replace("T", " ").slice(0, 19)));
-        const f = el("td", "d-flex flex-wrap gap-2");
-        Object.entries(s.filters).forEach(([k, v]) => f.append(el("span", "badge text-bg-secondary", k + ": " + v)));
+        const f = el("td"); const fw = el("div", "d-flex flex-wrap gap-2"); f.append(fw);
+        Object.entries(s.filters).forEach(([k, v]) => fw.append(el("span", "badge text-bg-secondary", k + ": " + v)));
         tr.append(f);
         const a = el("a", "btn btn-sm btn-outline-primary", "Rerun");
         a.href = "/results?" + new URLSearchParams(s.filters).toString();
