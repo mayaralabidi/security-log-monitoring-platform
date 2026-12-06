@@ -52,7 +52,7 @@
 <h2 class="slm-h2 mt-4">Quick links</h2>
 <div class="row g-3 mb-4">
   {% if user and user.role in ("analyst", "admin") %}
-  <div class="col-6 col-lg-3"><a class="slm-tile" href="/upload"><svg class="i"><use href="#i-upload"/></svg><span>Upload a file</span><svg class="i go"><use href="#i-arrow"/></svg></a></div>
+  <div class="col-6 col-lg-3"><a class="slm-tile" href="/data"><svg class="i"><use href="#i-upload"/></svg><span>Upload a file</span><svg class="i go"><use href="#i-arrow"/></svg></a></div>
   {% endif %}
   <div class="col-6 col-lg-3"><a class="slm-tile" href="/search"><svg class="i"><use href="#i-search"/></svg><span>Search logs</span><svg class="i go"><use href="#i-arrow"/></svg></a></div>
   {% if user and user.role in ("analyst", "admin") %}

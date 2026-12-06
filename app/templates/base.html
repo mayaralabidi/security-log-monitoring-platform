@@ -20,7 +20,7 @@
       <aside class="slm-side" id="side">
         <a class="slm-brand" href="/">{{ ic('shield') }}<span>SecLog Monitor</span></a>
         <nav class="slm-navlist" aria-label="Main">
-          {% for href, name, mn, icon in [("/", "Home", "viewer", "home"), ("/upload", "Upload", "analyst", "upload"), ("/search", "Search", "viewer", "search"), ("/status", "Ingestion", "analyst", "activity"), ("/kibana", "Kibana", "analyst", "chart"), ("/alerts", "Alerts", "analyst", "bell"), ("/admin/users", "Users", "admin", "users")] %}
+          {% for href, name, mn, icon in [("/", "Home", "viewer", "home"), ("/data", "Data", "analyst", "upload"), ("/search", "Search", "viewer", "search"), ("/kibana", "Kibana", "analyst", "chart"), ("/alerts", "Alerts", "analyst", "bell"), ("/admin/users", "Users", "admin", "users")] %}
             {% set on = (p == href) or (href == "/alerts" and (p.startswith("/alerts") or p == "/blocked-ips")) %}
             {% if user and rank[user.role] >= rank[mn] %}<a class="slm-item{{ ' active' if on }}" href="{{ href }}"{% if on %} aria-current="page"{% endif %}>{{ ic(icon) }}<span>{{ name }}</span></a>{% endif %}
           {% endfor %}

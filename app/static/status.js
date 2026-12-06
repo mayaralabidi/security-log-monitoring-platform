@@ -96,6 +96,7 @@
 
   async function refresh() {
     clearTimeout(timer);
+    if ($("tab-ingestion").hidden) { timer = setTimeout(refresh, 1000); return; }  // poll only while the tab is visible
     const mine = ++seq;
     let delay = 2000;
     try {

@@ -256,4 +256,4 @@ dt { color: var(--slm-muted); font-weight: 600; }
 .slm-results #rows tr { cursor: pointer; }
 .slm-results .table > tbody > tr.sel > * { background-color: var(--slm-active-bg); }
 
-#recent { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--slm-border); }
+div#recent { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--slm-border); }

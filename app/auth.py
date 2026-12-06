@@ -47,7 +47,7 @@ POLICY = {
     "api_v1.logs": "viewer", "api_v1.log_detail": "viewer", "api_v1.export_csv": "viewer",
     "api_v1.stats": "viewer", "api_v1.save_search": "viewer", "api_v1.list_searches": "viewer",
     "api_v1.deps_health": "viewer", "auth.logout": "viewer",
-    "upload_page": "analyst", "status_page": "analyst", "create_upload": "analyst",
+    "data_page": "analyst", "create_upload": "analyst",
     "preview_upload": "analyst", "confirm_upload": "analyst", "discard_upload": "analyst",
     "list_all": "analyst", "one_status": "analyst", "kibana_page": "analyst", "kibana_status": "analyst",
     "api_v1.files": "analyst", "api_v1.file_preview": "analyst",
