@@ -4,16 +4,21 @@
 <div class="slm-pagehead">
   <div>
     <h1 class="slm-h1">Search logs</h1>
-    <p class="text-secondary mb-0">Find and analyze security events. Combine any filters. Times are in UTC.</p>
+    <p class="text-secondary mb-0">Find and analyze security events. Times are in UTC.</p>
+  </div>
+  <div class="d-flex align-items-center gap-2">
+    <span id="cache" class="badge text-bg-success d-none">Served from cache</span>
+    <a class="btn btn-outline-secondary" id="export" href="/api/v1/logs/export.csv" title="Current filters, up to 10 000 rows">Export CSV</a>
   </div>
 </div>
-<form id="f" method="get" action="/results" class="card card-body">
+
+<form id="f" class="card card-body mb-3" autocomplete="off">
   <h2 class="slm-h2">Search filters</h2>
   <div class="mb-3">
-    <label class="form-label" for="q">Keyword</label>
+    <label class="form-label" for="live">Keyword</label>
     <div class="slm-inwrap">
       <svg class="i"><use href="#i-search"/></svg>
-      <input class="form-control" id="q" name="q" maxlength="200" placeholder="e.g. login failure" autocomplete="off">
+      <input class="form-control" id="live" name="q" type="search" maxlength="200" placeholder="Type to search: results update as you type">
     </div>
     <div class="form-text">Typos are tolerated (warnng finds WARNING). Use "quotes" for an exact phrase.</div>
   </div>
@@ -32,28 +37,54 @@
     <div class="col-md-3"><label class="form-label" for="to">To</label>
       <input class="form-control" type="datetime-local" id="to" name="to"></div>
   </div>
-  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <div class="d-flex flex-wrap align-items-center gap-2">
     <span class="text-secondary small me-1">Quick range</span>
     <button type="button" class="slm-chip" data-range="1">Last hour</button>
     <button type="button" class="slm-chip" data-range="24">Last 24 hours</button>
     <button type="button" class="slm-chip" data-range="168">Last 7 days</button>
+    <button type="button" class="btn btn-outline-secondary btn-sm ms-auto" id="reset">Reset filters</button>
   </div>
-  <div class="d-flex gap-2">
-    <button class="btn btn-primary" type="submit">Search</button>
-    <button class="btn btn-outline-secondary" type="button" id="reset">Reset filters</button>
-  </div>
+  <div id="recent" class="d-none" aria-label="Recent searches"></div>
 </form>
+
+<div id="dym" class="mb-2 d-none"></div>
+<div id="err" class="alert alert-danger d-none"></div>
+<div class="d-flex flex-wrap align-items-baseline justify-content-between gap-2 mb-2">
+  <h2 class="slm-h2 mb-0">Results <small id="summary">Loading…</small></h2>
+  <div id="chips" class="d-flex flex-wrap gap-2"></div>
+</div>
+
+<div class="row g-3">
+  <div class="col-xl-8">
+    <div class="card card-body p-2 slm-results">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead><tr>
+            <th><a href="#" class="text-reset" data-sort="time">Time</a></th>
+            <th><a href="#" class="text-reset" data-sort="level">Level</a></th>
+            <th><a href="#" class="text-reset" data-sort="service">Service</a></th>
+            <th>Message</th><th></th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </div>
+    <nav class="mt-3"><ul class="pagination mb-0" id="pager"></ul></nav>
+  </div>
+  <div class="col-xl-4">
+    <aside class="card card-body slm-detail" aria-live="polite">
+      <h2 class="slm-h2">Event details</h2>
+      <div id="detail-empty" class="text-secondary">Select a log to see its details.</div>
+      <div id="detail-body" class="d-none">
+        <div class="mb-3" id="d-level"></div>
+        <dl class="row mb-3 small" id="fields"></dl>
+        <h3 class="slm-h2">Raw line</h3>
+        <pre class="p-2 border small mb-0 slm-raw" id="raw"></pre>
+      </div>
+    </aside>
+  </div>
+</div>
 {% endblock %}
 {% block scripts %}
-<script nonce="{{ csp_nonce }}">
-  const f = document.getElementById("f");
-  const p = new URLSearchParams(location.search);
-  ["q", "level", "service", "from", "to"].forEach(k => { if (p.get(k)) f.elements[k].value = p.get(k); });
-  document.getElementById("reset").onclick = () => { [...f.elements].forEach(e => { if (e.name) e.value = ""; }); };
-  document.querySelectorAll("[data-range]").forEach(b => b.onclick = () => {
-    const h = parseInt(b.dataset.range, 10);
-    f.elements.to.value = "";
-    f.elements.from.value = new Date(Date.now() - h * 3600e3).toISOString().slice(0, 16);
-  });
-</script>
+<script src="{{ url_for('static', filename='search.js') }}"></script>
 {% endblock %}

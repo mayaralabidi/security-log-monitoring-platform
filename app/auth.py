@@ -43,7 +43,7 @@ if not re.fullmatch(r"https?://[A-Za-z0-9.:-]+", KIBANA_ORIGIN):
 RANK = {"viewer": 1, "analyst": 2, "admin": 3}
 # Minimum role per endpoint. Anything not listed here (including future routes) needs admin.
 POLICY = {
-    "index": "viewer", "search_page": "viewer", "results_page": "viewer", "history_page": "viewer",
+    "index": "viewer", "search_page": "viewer",
     "api_v1.logs": "viewer", "api_v1.log_detail": "viewer", "api_v1.export_csv": "viewer",
     "api_v1.stats": "viewer", "api_v1.save_search": "viewer", "api_v1.list_searches": "viewer",
     "api_v1.deps_health": "viewer", "auth.logout": "viewer",
