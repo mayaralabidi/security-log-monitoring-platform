@@ -1,12 +1,20 @@
 {% extends "base.html" %}
 {% block title %}Search logs{% endblock %}
 {% block content %}
-<h1 class="h3">Search logs</h1>
-<p class="text-secondary">Combine any filters. Times are in UTC.</p>
+<div class="slm-pagehead">
+  <div>
+    <h1 class="slm-h1">Search logs</h1>
+    <p class="text-secondary mb-0">Find and analyze security events. Combine any filters. Times are in UTC.</p>
+  </div>
+</div>
 <form id="f" method="get" action="/results" class="card card-body">
+  <h2 class="slm-h2">Search filters</h2>
   <div class="mb-3">
     <label class="form-label" for="q">Keyword</label>
-    <input class="form-control" id="q" name="q" maxlength="200" placeholder="e.g. login failure">
+    <div class="slm-inwrap">
+      <svg class="i"><use href="#i-search"/></svg>
+      <input class="form-control" id="q" name="q" maxlength="200" placeholder="e.g. login failure" autocomplete="off">
+    </div>
     <div class="form-text">Typos are tolerated (warnng finds WARNING). Use "quotes" for an exact phrase.</div>
   </div>
   <div class="row g-3 mb-3">
@@ -24,6 +32,12 @@
     <div class="col-md-3"><label class="form-label" for="to">To</label>
       <input class="form-control" type="datetime-local" id="to" name="to"></div>
   </div>
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <span class="text-secondary small me-1">Quick range</span>
+    <button type="button" class="slm-chip" data-range="1">Last hour</button>
+    <button type="button" class="slm-chip" data-range="24">Last 24 hours</button>
+    <button type="button" class="slm-chip" data-range="168">Last 7 days</button>
+  </div>
   <div class="d-flex gap-2">
     <button class="btn btn-primary" type="submit">Search</button>
     <button class="btn btn-outline-secondary" type="button" id="reset">Reset filters</button>
@@ -36,5 +50,10 @@
   const p = new URLSearchParams(location.search);
   ["q", "level", "service", "from", "to"].forEach(k => { if (p.get(k)) f.elements[k].value = p.get(k); });
   document.getElementById("reset").onclick = () => { [...f.elements].forEach(e => { if (e.name) e.value = ""; }); };
+  document.querySelectorAll("[data-range]").forEach(b => b.onclick = () => {
+    const h = parseInt(b.dataset.range, 10);
+    f.elements.to.value = "";
+    f.elements.from.value = new Date(Date.now() - h * 3600e3).toISOString().slice(0, 16);
+  });
 </script>
 {% endblock %}

@@ -1,50 +1,71 @@
 <!doctype html>
-<html lang="en" data-bs-theme="light">
+<html lang="en" data-bs-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="csrf-token" content="{{ csrf_token }}" />
     <script src="{{ url_for('static', filename='csrf.js') }}"></script>
     <title>{% block title %}SecLog Monitor{% endblock %} · SecLog Monitor</title>
-    <script nonce="{{ csp_nonce }}">try{var t=localStorage.getItem("theme")||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.setAttribute("data-bs-theme",t)}catch(e){}</script>
+    <script nonce="{{ csp_nonce }}">try{var t=localStorage.getItem("theme")||"dark";document.documentElement.setAttribute("data-bs-theme",t)}catch(e){}</script>
     <link href="/static/vendor/bootstrap.min.css" rel="stylesheet" />
     <link href="{{ url_for('static', filename='theme.css') }}" rel="stylesheet" />
     {% block head %}{% endblock %}
   </head>
-  <body data-max-mb="{{ max_mb|default(50) }}" class="d-flex flex-column min-vh-100">
+  <body data-max-mb="{{ max_mb|default(50) }}">
+    {% include "_icons.html" %}
+    {% macro ic(n) %}<svg class="i" aria-hidden="true"><use href="#i-{{ n }}"/></svg>{% endmacro %}
     {% set p = request.path %}
-    <nav class="navbar slm-nav mb-3">
-      <div class="container d-flex align-items-center" style="max-width: 1100px">
-        <a class="navbar-brand me-4" href="/">SecLog Monitor</a>
-        <div class="d-flex flex-wrap flex-grow-1">
-          {% set rank = {"viewer": 1, "analyst": 2, "admin": 3} %}
-          {% for href, name, mn in [("/", "Home", "viewer"), ("/upload", "Upload", "analyst"), ("/search", "Search", "viewer"), ("/history", "History", "viewer"), ("/status", "Ingestion", "analyst"), ("/kibana", "Kibana", "analyst"), ("/alerts", "Alerts", "analyst"), ("/admin/users", "Users", "admin")] %}
+    {% set rank = {"viewer": 1, "analyst": 2, "admin": 3} %}
+    <div class="slm-app">
+      <aside class="slm-side" id="side">
+        <a class="slm-brand" href="/">{{ ic('shield') }}<span>SecLog Monitor</span></a>
+        <nav class="slm-navlist" aria-label="Main">
+          {% for href, name, mn, icon in [("/", "Home", "viewer", "home"), ("/upload", "Upload", "analyst", "upload"), ("/search", "Search", "viewer", "search"), ("/history", "History", "viewer", "history"), ("/status", "Ingestion", "analyst", "activity"), ("/kibana", "Kibana", "analyst", "chart"), ("/alerts", "Alerts", "analyst", "bell"), ("/admin/users", "Users", "admin", "users")] %}
             {% set on = (p == href) or (href == "/search" and p == "/results") or (href == "/alerts" and (p.startswith("/alerts") or p == "/blocked-ips")) %}
-            {% if user and rank[user.role] >= rank[mn] %}<a class="nav-link{{ ' active' if on }}" href="{{ href }}">{{ name }}</a>{% endif %}
+            {% if user and rank[user.role] >= rank[mn] %}<a class="slm-item{{ ' active' if on }}" href="{{ href }}"{% if on %} aria-current="page"{% endif %}>{{ ic(icon) }}<span>{{ name }}</span></a>{% endif %}
           {% endfor %}
-        </div>
-        <div class="d-flex align-items-center gap-2">
+        </nav>
+        {% if user %}
+        <form method="post" action="/logout" class="slm-side-foot m-0">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <button type="submit" class="slm-item w-100">{{ ic('logout') }}<span>Logout</span></button>
+        </form>
+        {% endif %}
+      </aside>
+      <div class="slm-main">
+        <header class="slm-top">
+          <button id="nav-toggle" class="slm-iconbtn slm-burger" type="button" aria-label="Open menu">{{ ic('menu') }}</button>
           {% if user %}
-            <span class="text-light small">{{ user.username }}</span>
-            <span class="badge text-bg-secondary">{{ user.role|capitalize }}</span>
-            <form method="post" action="/logout" class="m-0">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-              <button type="submit" class="btn btn-sm btn-outline-light">Sign out</button>
-            </form>
+          <form class="slm-search" action="/results" method="get" role="search">
+            {{ ic('search') }}
+            <input type="search" name="q" maxlength="200" placeholder="Search logs..." aria-label="Search logs" />
+          </form>
           {% endif %}
-          <button id="theme-toggle" type="button" class="btn btn-sm btn-outline-light">Dark mode</button>
-        </div>
+          <div class="ms-auto d-flex align-items-center gap-2">
+            {% if user %}
+            <details class="slm-menu">
+              <summary class="slm-avatar" aria-label="Account menu">{{ user.username[:1]|upper }}</summary>
+              <div class="slm-pop">
+                <div class="slm-pop-head"><strong>{{ user.username }}</strong><span class="slm-role-tag">{{ user.role|capitalize }}</span></div>
+                <button id="theme-toggle" type="button" class="slm-pop-item">
+                  <span class="t-sun">{{ ic('sun') }}</span><span class="t-moon">{{ ic('moon') }}</span><span id="theme-label">Light mode</span>
+                </button>
+              </div>
+            </details>
+            {% else %}
+            <button id="theme-toggle" type="button" class="slm-iconbtn" aria-label="Toggle theme"><span class="t-sun">{{ ic('sun') }}</span><span class="t-moon">{{ ic('moon') }}</span></button>
+            {% endif %}
+          </div>
+        </header>
+        <main class="slm-content">
+          {% if p != "/" %}<div class="slm-crumbs mb-2"><a href="/">Home</a> / {{ self.title() }}</div>{% endif %}
+          {% block content %}{% endblock %}
+        </main>
+        <footer class="slm-foot">
+          <span>SecLog Monitor v1.0</span><span id="health">Checking services…</span>
+        </footer>
       </div>
-    </nav>
-    <main class="container flex-grow-1" style="max-width: 1100px">
-      {% if p != "/" %}<div class="slm-crumbs mb-2"><a href="/">Home</a> / {{ self.title() }}</div>{% endif %}
-      {% block content %}{% endblock %}
-    </main>
-    <footer class="slm-foot py-3 mt-4">
-      <div class="container d-flex justify-content-between flex-wrap gap-2" style="max-width: 1100px">
-        <span>SecLog Monitor v1.0</span><span id="health">Checking services…</span>
-      </div>
-    </footer>
+    </div>
     <script src="{{ url_for('static', filename='theme.js') }}"></script>
     {% block scripts %}{% endblock %}
   </body>

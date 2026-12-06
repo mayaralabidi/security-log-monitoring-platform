@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Alerts{% endblock %}
 {% block content %}
-<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+<div class="slm-pagehead">
   <div>
-    <h1 class="h3 mb-1">Alerts</h1>
-    <p class="text-secondary mb-0">Raised by the alert worker from the active rules.</p>
+    <h1 class="slm-h1">Alerts</h1>
+    <p class="text-secondary mb-0">Monitor and manage security alerts raised by the worker from the active rules.</p>
   </div>
   <div class="d-flex align-items-center gap-2">
     <span id="worker" class="badge text-bg-secondary">Worker: checking</span>
@@ -12,7 +12,7 @@
     {% if user and user.role == 'admin' %}<a class="btn btn-primary" href="/alerts/rules">Manage rules</a>{% endif %}
   </div>
 </div>
-<div id="tabs" class="d-flex flex-wrap gap-2 mb-3">
+<div id="tabs" class="slm-tabs">
   <button class="btn btn-sm" data-status="open">Open (<span id="c-open">0</span>)</button>
   <button class="btn btn-sm" data-status="acknowledged">Acknowledged (<span id="c-acknowledged">0</span>)</button>
   <button class="btn btn-sm" data-status="snoozed">Snoozed (<span id="c-snoozed">0</span>)</button>

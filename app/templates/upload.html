@@ -1,42 +1,27 @@
 {% extends "base.html" %} {% block title %}Upload logs{% endblock %} {% block
 head %}
 <style>
-  #dropzone {
-    border: 2px dashed var(--bs-border-color);
-    border-radius: 0.75rem;
-    padding: 3rem 1rem;
-    text-align: center;
-    cursor: pointer;
-    transition:
-      background 0.15s,
-      border-color 0.15s;
-  }
-  #dropzone.dragover {
-    border-color: var(--bs-primary);
-    background: var(--bs-primary-bg-subtle);
-  }
-  #p-table td {
-    max-width: 220px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+  #p-table td { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
 {% endblock %} {% block content %}
-<h1 class="h3 mb-3">Upload a log file</h1>
-<p class="text-secondary">
-  Accepted formats: {{ allowed|map('upper')|join(', ') }}. Maximum size: {{
-  max_mb }} MB.
-</p>
+<div class="slm-pagehead">
+  <div>
+    <h1 class="slm-h1">Upload log files</h1>
+    <p class="text-secondary mb-0">Files go to the shared folder, Logstash parses them and writes them to the index.</p>
+  </div>
+</div>
+<p class="text-secondary small">Accepted formats: {{ allowed|map('upper')|join(', ') }}. Maximum size: {{ max_mb }} MB.</p>
 
 <div
-  id="dropzone"
+  id="dropzone" class="slm-drop"
   tabindex="0"
   role="button"
   aria-label="Drop a log file here or click to browse"
 >
-  <div class="fs-5">Drag and drop a file here</div>
-  <div class="text-secondary">or click to browse</div>
+  <div class="slm-drop-ico"><svg class="i"><use href="#i-cloud"/></svg></div>
+  <div class="slm-drop-title">Drag a file here</div>
+  <div class="text-secondary small">CSV, JSON, LOG or TXT, up to {{ max_mb }} MB</div>
+  <span class="slm-drop-btn">Browse files</span>
   <input id="file-input" type="file" accept=".csv,.json,.txt,.log" hidden />
 </div>
 
@@ -102,7 +87,7 @@ head %}
 
 <div class="card mt-4">
   <div class="card-body">
-    <div class="d-flex justify-content-between"><h2 class="h5 card-title">Recent uploads</h2><a href="/status">See all</a></div>
+    <div class="d-flex justify-content-between align-items-baseline"><h2 class="slm-h2">Upload history</h2><a href="/status">See all</a></div>
     <div class="table-responsive">
       <table class="table table-sm align-middle mb-0">
         <thead><tr><th>File</th><th>Format</th><th>Date (UTC)</th><th>Size</th><th>Logs</th><th>Status</th></tr></thead>
