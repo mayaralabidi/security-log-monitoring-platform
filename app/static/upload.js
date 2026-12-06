@@ -175,7 +175,7 @@
         done.textContent = `${body.filename} was sent to ingestion (${body.expected_events.toLocaleString()} records expected). Upload ID: ${body.upload_id}`;
         done.classList.remove("d-none");
         const a = document.createElement("a");
-        a.href = "/status"; a.className = "alert-link ms-2"; a.textContent = "Track progress";
+        a.href = "#ingestion"; a.className = "alert-link ms-2"; a.textContent = "Track progress";
         done.appendChild(a);
         $("tag").value = "";
         loadRecent();

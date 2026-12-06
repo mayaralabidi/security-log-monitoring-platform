@@ -122,9 +122,9 @@ def index():
     return render_template("home.html")
 
 
-@app.get("/upload")
-def upload_page():
-    return render_template("upload.html", max_mb=MAX_MB, allowed=sorted(ALLOWED_EXT))
+@app.get("/data")
+def data_page():
+    return render_template("data.html", max_mb=MAX_MB, allowed=sorted(ALLOWED_EXT))
 
 
 @app.post("/api/uploads")
@@ -194,11 +194,6 @@ def discard_upload(upload_id):
     if path is not None:
         path.unlink(missing_ok=True)
     return "", 204
-
-@app.get("/status")
-def status_page():
-    return render_template("status.html")
-
 
 @app.get("/search")
 def search_page():

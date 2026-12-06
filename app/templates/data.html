@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% block title %}Data{% endblock %}
+{% block head %}
+<style>
+  #p-table td { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  th .sort { font: inherit; }
+  th .arrow { display: inline-block; width: 1em; font-size: .75em; }
+</style>
+{% endblock %}
+{% block content %}
+<div class="slm-pagehead">
+  <div>
+    <h1 class="slm-h1">Data</h1>
+    <p class="text-secondary mb-0">Upload log files, then follow their ingestion. Files go to the shared folder, Logstash parses them and writes them to the index.</p>
+  </div>
+</div>
+<div id="tabs" class="slm-tabs" role="tablist">
+  <button type="button" class="btn btn-sm" role="tab" data-tab="upload">Upload</button>
+  <button type="button" class="btn btn-sm" role="tab" data-tab="ingestion">Ingestion</button>
+</div>
+
+<section id="tab-upload">
+  <p class="text-secondary small">Accepted formats: {{ allowed|map('upper')|join(', ') }}. Maximum size: {{ max_mb }} MB.</p>
+  <div id="dropzone" class="slm-drop" tabindex="0" role="button" aria-label="Drop a log file here or click to browse">
+    <div class="slm-drop-ico"><svg class="i"><use href="#i-cloud"/></svg></div>
+    <div class="slm-drop-title">Drag a file here</div>
+    <div class="text-secondary small">CSV, JSON, LOG or TXT, up to {{ max_mb }} MB</div>
+    <span class="slm-drop-btn">Browse files</span>
+    <input id="file-input" type="file" accept=".csv,.json,.txt,.log" hidden />
+  </div>
+
+  <div id="progress-wrap" class="progress mt-3 d-none" role="progressbar" aria-label="Upload progress">
+    <div id="progress-bar" class="progress-bar" style="width: 0%">0%</div>
+  </div>
+  <div id="alert" class="alert alert-danger mt-3 d-none" role="alert"></div>
+
+  <div id="preview" class="card mt-3 d-none">
+    <div class="card-body">
+      <h2 class="slm-h2">Preview: <span id="p-name"></span> <span id="p-format" class="badge text-bg-success ms-2"></span></h2>
+      <p class="text-secondary mb-2" id="p-summary"></p>
+      <p class="small text-info d-none" id="p-note"></p>
+      <div id="p-errors-wrap" class="alert alert-danger d-none">
+        <strong>This file cannot be ingested:</strong>
+        <ul class="mb-0" id="p-errors"></ul>
+      </div>
+      <div id="p-warn-wrap" class="alert alert-warning d-none">
+        <strong>The file will be ingested with these notes:</strong>
+        <ul class="mb-0" id="p-warn"></ul>
+      </div>
+      <details id="p-map-wrap" class="mb-3 d-none"><summary>Column mapping</summary>
+        <table class="table table-sm small mt-2"><thead><tr><th>Column in your file</th><th>Our field</th></tr></thead>
+        <tbody id="p-map"></tbody></table>
+      </details>
+      <div class="table-responsive">
+        <table id="p-table" class="table table-sm table-striped small">
+          <thead id="p-head"></thead>
+          <tbody id="p-body"></tbody>
+        </table>
+      </div>
+      <div class="row g-3 mb-3">
+        <div class="col-md-6">
+          <label class="form-label" for="source">Log source</label>
+          <select id="source" class="form-select">
+            <option value="authentication">Authentication</option>
+            <option value="web_application">Web application</option>
+            <option value="other" selected>Other</option>
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="tag">Tag (optional)</label>
+          <input id="tag" class="form-control" maxlength="40" placeholder="e.g. incident-nov-12">
+          <div class="form-text">a-z, 0-9, "-" and "_" only.</div>
+        </div>
+      </div>
+      <div class="d-flex gap-2">
+        <button id="confirm-btn" class="btn btn-primary" disabled>Confirm and ingest</button>
+        <button id="cancel-btn" class="btn btn-outline-secondary">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="done" class="alert alert-success mt-3 d-none" role="status"></div>
+
+  <div class="card mt-4">
+    <div class="card-body">
+      <div class="d-flex justify-content-between align-items-baseline"><h2 class="slm-h2">Upload history</h2><a href="#ingestion">See all</a></div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead><tr><th>File</th><th>Format</th><th>Date (UTC)</th><th>Size</th><th>Logs</th><th>Status</th></tr></thead>
+          <tbody id="recent"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="tab-ingestion" hidden>
+  <p class="text-secondary small">Events found in Elasticsearch for each upload, compared with the number of records in the file. Updates every 2 seconds.</p>
+  <div class="row g-2 mb-3">
+    <div class="col-md-5">
+      <input id="q" type="search" class="form-control" placeholder="Search by file name" aria-label="Search by file name">
+    </div>
+    <div class="col-6 col-md-3">
+      <select id="ext" class="form-select" aria-label="Format">
+        <option value="">All formats</option>
+        <option value="csv">CSV</option><option value="json">JSON</option><option value="txt">TXT</option><option value="log">LOG</option>
+      </select>
+    </div>
+    <div class="col-6 col-md-4">
+      <select id="state" class="form-select" aria-label="State">
+        <option value="">All states</option>
+        <option value="uploaded">Uploaded</option><option value="processing">Processing</option>
+        <option value="done">Done</option><option value="failed">Failed</option>
+      </select>
+    </div>
+  </div>
+  <div id="err" class="alert alert-warning d-none">Cannot reach the server. Retrying…</div>
+  <div class="card card-body p-2">
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <thead><tr>
+          <th aria-sort="none" data-sort="name"><button class="btn btn-link p-0 text-reset text-decoration-none fw-semibold sort">File <span class="arrow"></span></button></th>
+          <th>Upload ID</th><th>State</th><th style="width:20%">Progress</th>
+          <th class="text-end">Indexed</th><th class="text-end">Rejected</th>
+          <th class="text-end" aria-sort="none" data-sort="expected"><button class="btn btn-link p-0 text-reset text-decoration-none fw-semibold sort">Expected <span class="arrow"></span></button></th>
+          <th aria-sort="none" data-sort="date"><button class="btn btn-link p-0 text-reset text-decoration-none fw-semibold sort">Uploaded <span class="arrow"></span></button></th>
+          <th>Details</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+  <p id="empty" class="text-secondary d-none mt-2"></p>
+  <div class="d-flex align-items-center gap-3 mt-3">
+    <button id="prev" class="btn btn-outline-secondary btn-sm" disabled>Previous</button>
+    <button id="next" class="btn btn-outline-secondary btn-sm" disabled>Next</button>
+    <span id="pager-info" class="text-secondary small"></span>
+  </div>
+</section>
+
+<div class="modal fade" id="details" tabindex="-1"><div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content">
+  <div class="modal-header"><h2 class="modal-title h5" id="d-title"></h2>
+    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+  <div class="modal-body"><p class="text-secondary" id="d-note"></p>
+    <div class="table-responsive"><table class="table table-sm table-striped small">
+      <thead id="d-head"></thead><tbody id="d-body"></tbody></table></div></div>
+</div></div></div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/vendor/bootstrap.bundle.min.js"></script>
+<script src="{{ url_for('static', filename='upload.js') }}"></script>
+<script src="{{ url_for('static', filename='status.js') }}"></script>
+<script src="{{ url_for('static', filename='data.js') }}"></script>
+{% endblock %}
