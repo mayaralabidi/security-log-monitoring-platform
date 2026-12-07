@@ -8,3 +8,8 @@
 - pipeline.id: log
   path.config: "/usr/share/logstash/pipeline/log.conf"
   pipeline.workers: 2
+- pipeline.id: kafka
+  path.config: "/usr/share/logstash/pipeline/kafka.conf"
+  pipeline.workers: 2
+  queue.type: persisted
+  queue.max_bytes: 256mb
