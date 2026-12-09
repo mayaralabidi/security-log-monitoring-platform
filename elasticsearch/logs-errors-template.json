@@ -9,7 +9,8 @@
         "message": { "type": "text" },
         "error_reason": { "type": "keyword" },
         "source_format": { "type": "keyword" },
-        "upload_id": { "type": "keyword" }
+        "upload_id": { "type": "keyword" },
+        "event": { "properties": { "ingested": { "type": "date" } } }
       }
     }
   }
