@@ -38,6 +38,18 @@ def save(found):
     return new
 
 
+def heartbeat(bundle, read, bad, stored, watermark):
+    """One status document, so Flask (which cannot load the model) can show version, threshold and liveness."""
+    try:
+        db.ml_status().update_one({"_id": "ml-worker"}, {"$set": {
+            "version": bundle["version"], "trained_at": bundle["trained_at"], "threshold": bundle["threshold"],
+            "features": list(bundle["features"]), "train_windows": bundle["train_windows"],
+            "last_tick": datetime.now(timezone.utc), "read": read, "unusable": bad, "stored": stored,
+            "watermark": watermark}}, upsert=True)
+    except PyMongoError as e:
+        log.warning("status write failed: %s", e)
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     signal.signal(signal.SIGTERM, _stop)
@@ -74,6 +86,7 @@ def main():
                         log.info("%d anomalous window(s): %s", len(found), sorted({a["ip"] for a in found}))
                     except PyMongoError as e:
                         log.error("mongo write failed, %d anomalies of this tick are lost: %s", len(found), e)
+                heartbeat(bundle, read, bad, stored, det.watermark)
     finally:
         consumer.close()
         log.info("stopped: read %d, unusable %d, new anomaly documents %d", read, bad, stored)

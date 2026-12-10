@@ -102,3 +102,12 @@ def anomalies():
         col.create_index([("status", 1), ("score", -1)])
         _cache["anomalies"] = col
     return col
+
+
+def ml_status():
+    """One heartbeat document written by the ML worker at every tick (_id 'ml-worker')."""
+    col = _cache.get("ml_status")
+    if col is None:
+        col = _db()["ml_status"]
+        _cache["ml_status"] = col
+    return col

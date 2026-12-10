@@ -41,6 +41,8 @@ from admin import bp as admin_bp  # noqa: E402
 app.register_blueprint(admin_bp)
 from alert_api import bp as alerts_bp  # noqa: E402
 app.register_blueprint(alerts_bp)
+from anomaly_api import bp as anomalies_bp  # noqa: E402
+app.register_blueprint(anomalies_bp)
 
 
 def error(message, status, **extra):
