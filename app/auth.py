@@ -50,7 +50,7 @@ POLICY = {
     "data_page": "analyst", "create_upload": "analyst",
     "preview_upload": "analyst", "confirm_upload": "analyst", "discard_upload": "analyst",
     "list_all": "analyst", "one_status": "analyst", "kibana_page": "analyst", "kibana_status": "analyst",
-    "api_v1.files": "analyst", "api_v1.file_preview": "analyst",
+    "api_v1.files": "analyst", "api_v1.file_preview": "analyst", "api_v1.stream_status": "analyst",
     "alerts.list_rules": "analyst", "alerts.worker_status": "analyst",
     "alerts.alerts_page": "analyst", "alerts.list_alerts": "analyst", "alerts.alert_detail": "analyst",
     "alerts.alert_action": "analyst", "alerts.add_comment": "analyst",

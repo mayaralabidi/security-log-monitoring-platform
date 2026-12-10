@@ -16,6 +16,7 @@ from elasticsearch import ApiError, Elasticsearch, TransportError
 from flask import Blueprint, Response, current_app, g, jsonify, request
 from pymongo.errors import PyMongoError
 
+import streaming
 from db import searches, uploads
 from status import list_uploads
 
@@ -464,6 +465,12 @@ def stats():
         logs_per_hour={"window_hours": hours, "interval": interval,
                        "buckets": [{"t": b["key_as_string"], "count": b["doc_count"]}
                                    for b in a["window"]["h"]["buckets"]]})
+
+
+@bp.get("/stream/status")
+@cached(5)
+def stream_status():
+    return jsonify(streaming.status(es(), INDEX))
 
 
 FILTER_KEYS = ("q", "level", "service", "from", "to")

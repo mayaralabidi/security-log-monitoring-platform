@@ -17,6 +17,7 @@
 <div id="tabs" class="slm-tabs" role="tablist">
   <button type="button" class="btn btn-sm" role="tab" data-tab="upload">Upload</button>
   <button type="button" class="btn btn-sm" role="tab" data-tab="ingestion">Ingestion</button>
+  <button type="button" class="btn btn-sm" role="tab" data-tab="stream">Stream</button>
 </div>
 
 <section id="tab-upload">
@@ -138,6 +139,26 @@
   </div>
 </section>
 
+<section id="tab-stream" hidden>
+  <p class="text-secondary small">Events that arrive through Kafka: producer, topic <code>logs.raw</code>, Logstash, Elasticsearch. Refreshes every 5 seconds.</p>
+  <div id="st-err" class="alert alert-warning d-none" role="alert"></div>
+  <div class="row g-3 mb-3">
+    <div class="col-md-6 col-xl-3"><div class="card card-body h-100">
+      <div class="kpi-lbl">Stream</div>
+      <div class="mt-1"><span id="st-state" class="badge text-bg-secondary">Checking…</span></div>
+      <div class="small text-secondary mt-2">Last event: <span id="st-last">–</span></div>
+    </div></div>
+    <div class="col-6 col-xl-3"><div class="card kpi"><div><div class="kpi-val" id="st-k15">–</div><div class="kpi-lbl">Events, last 15 min</div></div></div></div>
+    <div class="col-6 col-xl-3"><div class="card kpi"><div><div class="kpi-val" id="st-k60">–</div><div class="kpi-lbl">Events, last hour</div></div></div></div>
+    <div class="col-12 col-xl-3"><div class="card kpi"><div><div class="kpi-val" id="st-krej">–</div><div class="kpi-lbl">Rejected, last hour</div></div></div></div>
+  </div>
+  <div class="card card-body">
+    <h2 class="slm-h2">Events per minute <small>last 15 min</small></h2>
+    <div style="position:relative;height:220px"><canvas id="st-chart"></canvas></div>
+  </div>
+  <div id="st-empty" class="alert alert-info mt-3 d-none">No stream event has been indexed yet. Start the producer: <code>python simulator/stream.py</code></div>
+</section>
+
 <div class="modal fade" id="details" tabindex="-1"><div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content">
   <div class="modal-header"><h2 class="modal-title h5" id="d-title"></h2>
     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
@@ -151,4 +172,6 @@
 <script src="{{ url_for('static', filename='upload.js') }}"></script>
 <script src="{{ url_for('static', filename='status.js') }}"></script>
 <script src="{{ url_for('static', filename='data.js') }}"></script>
+<script src="/static/vendor/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='stream.js') }}"></script>
 {% endblock %}

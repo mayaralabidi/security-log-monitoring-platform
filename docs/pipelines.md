@@ -89,3 +89,5 @@ DEBUG exists in the filters but this data never produces it. The attack type is 
 2. Logstash has one pipeline per format. Show the stages in one file (`csv.conf`) and say the others follow the same ten stages.
 3. Every line ends up in exactly one place: the daily index or `logs-errors` with a reason.
 4. Show a rejected line in the upload details, and the readable message next to the raw line.
+
+See also: [the streaming path (Kafka)](streaming.md).

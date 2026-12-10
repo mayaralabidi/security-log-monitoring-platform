@@ -38,6 +38,9 @@
             "original": {
               "type": "keyword",
               "ignore_above": 1024
+            },
+            "ingested": {
+              "type": "date"
             }
           }
         },
