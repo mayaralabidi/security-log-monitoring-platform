@@ -1,5 +1,6 @@
 """Streaming detector: per-IP event queues, windows closed on the event-time watermark, scoring, explanation.
 Pure Python (no Kafka, no Mongo) so it can be tested offline. Events are read only through features.parse."""
+from bisect import bisect_right
 from collections import defaultdict, deque
 
 import numpy as np
@@ -37,7 +38,8 @@ class Detector:
         return sorted(out, key=lambda d: -abs(d["z"]))[:TOP]
 
     def tick(self, flush=False):
-        """Evaluate every grid window that the watermark has closed (flush=True: also the one it is inside).
+        """Evaluate the grid windows that the watermark has closed (flush=True: also the one it is inside).
+        Only windows that contain at least one event of the IP are computed, so a long gap or a backlog stays cheap.
         Returns the anomalies found."""
         if self.watermark is None:
             return []
@@ -45,24 +47,38 @@ class Detector:
         end = F.grid_end(self.watermark)
         if not flush and end > self.watermark:
             end -= step
-        first = end if self.last_end is None else self.last_end + step
+        if self.last_end is None:
+            oldest = min((e["timestamp"] for dq in self.events.values() for e in dq), default=None)
+            if oldest is None:
+                return []
+            first = F.grid_end(oldest)
+        else:
+            first = self.last_end + step
         if end < first:
             return []
-        ends = []
-        w = first
-        while w <= end:
-            ends.append(w)
-            w += step
-        found = []
+        n_ends = int(F.WINDOW / step)
+        rows = []
         for ip, dq in self.events.items():
-            evs = list(dq)
-            for w in ends:
-                f = F.featurize(evs, w)
-                if f is None:
+            evs = sorted(dq, key=lambda e: e["timestamp"])
+            times = [e["timestamp"] for e in evs]
+            cand = set()
+            for t in times:
+                w = F.grid_end(t)
+                for _ in range(n_ends):  # the grid ends whose window contains t
+                    cand.add(w)
+                    w += step
+            for w in sorted(cand):
+                if w < first or w > end:
                     continue
-                s = float(score(self.b["model"], np.array([F.vector(f)]))[0])
-                if s > self.b["threshold"]:
-                    found.append({"ip": ip, "window_end": w, "window_start": w - F.WINDOW, "score": round(s, 4),
+                f = F.featurize(evs[bisect_right(times, w - F.WINDOW):bisect_right(times, w)], w)
+                if f is not None:
+                    rows.append((ip, w, f))
+        found = []
+        if rows:
+            scores = score(self.b["model"], np.array([F.vector(f) for _, _, f in rows]))
+            for (ip, w, f), s in zip(rows, scores):
+                if float(s) > self.b["threshold"]:
+                    found.append({"ip": ip, "window_end": w, "window_start": w - F.WINDOW, "score": round(float(s), 4),
                                   "threshold": round(self.b["threshold"], 4), "features": f,
                                   "top_features": self.explain(f), "model_version": self.b["version"]})
         self.last_end = end
