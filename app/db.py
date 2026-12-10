@@ -90,3 +90,15 @@ def blocked_ips():
         col.create_index([("created_at", -1)])
         _cache["blocked_ips"] = col
     return col
+
+
+def anomalies():
+    """Anomalies scored by the ML worker (one document per source IP and window)."""
+    col = _cache.get("anomalies")
+    if col is None:
+        col = _db()["anomalies"]
+        col.create_index([("detected_at", -1)])
+        col.create_index([("ip", 1), ("window_end", -1)], unique=True)
+        col.create_index([("status", 1), ("score", -1)])
+        _cache["anomalies"] = col
+    return col
