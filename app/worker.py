@@ -12,7 +12,7 @@ from db import alerts, blocked_ips, rules
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("worker")
-INTERVAL = 60
+INTERVAL = 30
 stop = False
 
 
