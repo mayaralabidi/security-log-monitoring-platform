@@ -11,6 +11,7 @@
 <div id="tabs" class="slm-tabs" role="tablist">
   <button type="button" class="btn btn-sm" role="tab" data-tab="alerts">Alerts</button>
   <button type="button" class="btn btn-sm" role="tab" data-tab="blocked">Blocked IPs</button>
+  <button type="button" class="btn btn-sm" role="tab" data-tab="anomalies">Anomalies</button>
   {% if user and user.role == 'admin' %}<button type="button" class="btn btn-sm" role="tab" data-tab="rules">Rules</button>{% endif %}
 </div>
 
@@ -90,6 +91,42 @@
 
 </section>
 
+<section id="tab-anomalies" hidden>
+<p class="text-secondary small">Behaviour anomalies found by the ML worker. It reads the Kafka stream, scores each source IP over short windows with an Isolation Forest, and groups consecutive anomalous windows into one episode. The three biggest deviations from normal traffic explain each episode.</p>
+<div id="an-err" class="alert alert-danger d-none" role="alert"></div>
+<div class="card card-body mb-3">
+  <div class="d-flex flex-wrap align-items-center gap-3">
+    <span id="an-state" class="badge text-bg-secondary">Checking…</span>
+    <span id="an-model" class="small text-secondary">–</span>
+  </div>
+</div>
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <div id="an-tabs" class="slm-filter mb-0">
+    <button class="btn btn-sm" data-status="new">New (<span id="an-c-new">0</span>)</button>
+    <button class="btn btn-sm" data-status="reviewed">Reviewed (<span id="an-c-reviewed">0</span>)</button>
+    <button class="btn btn-sm" data-status="dismissed">Dismissed (<span id="an-c-dismissed">0</span>)</button>
+  </div>
+  <select id="an-hours" class="form-select form-select-sm w-auto" aria-label="Period">
+    <option value="24">Last 24 hours</option>
+    <option value="72">Last 3 days</option>
+    <option value="168">Last 7 days</option>
+  </select>
+</div>
+<div class="card card-body">
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead><tr><th>Detected (UTC)</th><th>Source IP</th><th>Episode</th><th>Score</th><th>Why</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody id="an-rows"></tbody>
+    </table>
+  </div>
+  <div class="d-flex align-items-center gap-3 mt-3">
+    <button id="an-prev" class="btn btn-outline-secondary btn-sm" disabled>Previous</button>
+    <button id="an-next" class="btn btn-outline-secondary btn-sm" disabled>Next</button>
+    <span id="an-pager" class="text-secondary small"></span>
+  </div>
+</div>
+</section>
+
 {% if user and user.role == 'admin' %}
 <section id="tab-rules" hidden>
 <p class="text-secondary small">Admin only. The alert worker checks each active rule every minute.</p>
@@ -148,6 +185,7 @@
 <script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}"></script>
 <script src="{{ url_for('static', filename='alerts.js') }}"></script>
 <script src="{{ url_for('static', filename='blocked.js') }}"></script>
+<script src="{{ url_for('static', filename='anomalies.js') }}"></script>
 {% if user and user.role == 'admin' %}<script src="{{ url_for('static', filename='rules.js') }}"></script>{% endif %}
 <script src="{{ url_for('static', filename='data.js') }}"></script>
 {% endblock %}
