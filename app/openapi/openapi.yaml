@@ -18,6 +18,7 @@ tags:
   - name: Uploads
   - name: Alerts
   - name: Blocked IPs
+  - name: Anomalies
   - name: Administration
 security:
   - sessionCookie: []
@@ -87,6 +88,84 @@ components:
         Retry-After:
           { schema: { type: integer }, description: Seconds until retry. }
   schemas:
+    AnomalyError:
+      type: object
+      properties:
+        error: { type: string }
+    AnomalyFeature:
+      type: object
+      description: One feature that deviates from normal traffic. z is the distance from the training mean in standard deviations, negative when below it.
+      properties:
+        feature: { type: string, example: failed_logins }
+        value: { type: number }
+        normal_mean: { type: number }
+        z: { type: number }
+    AnomalyEpisode:
+      type: object
+      description: Consecutive anomalous windows of one source IP, grouped into one episode. A gap above 300 s starts a new episode.
+      properties:
+        ip: { type: string, example: 93.246.49.90 }
+        start: { type: string, format: date-time }
+        first_window_end: { type: string, format: date-time }
+        last_window_end: { type: string, format: date-time }
+        windows: { type: integer }
+        max_score: { type: number, description: Highest Isolation Forest score of the episode. Higher is more anomalous. }
+        threshold: { type: number }
+        features: { type: object, additionalProperties: { type: number }, description: Features of the highest scoring window. }
+        top_features:
+          type: array
+          items: { $ref: "#/components/schemas/AnomalyFeature" }
+        status: { type: string, enum: [new, reviewed, dismissed] }
+        model_version: { type: string }
+        detected_at: { type: string, format: date-time, nullable: true }
+    AnomalyList:
+      type: object
+      properties:
+        total: { type: integer }
+        page: { type: integer }
+        per_page: { type: integer }
+        pages: { type: integer }
+        hours: { type: integer }
+        truncated: { type: boolean, description: True when more than 5000 windows matched and only the most recent were grouped. }
+        counts:
+          type: object
+          properties:
+            new: { type: integer }
+            reviewed: { type: integer }
+            dismissed: { type: integer }
+        episodes:
+          type: array
+          items: { $ref: "#/components/schemas/AnomalyEpisode" }
+    AnomalyReviewRequest:
+      type: object
+      required: [ip, status, start, end]
+      properties:
+        ip: { type: string }
+        status: { type: string, enum: [new, reviewed, dismissed] }
+        start: { type: string, format: date-time, description: Episode start. Needs a time zone. }
+        end: { type: string, format: date-time, description: Use last_window_end of the episode. }
+    AnomalyReviewResult:
+      type: object
+      properties:
+        ip: { type: string }
+        status: { type: string }
+        windows: { type: integer, description: Number of windows updated. }
+    AnomalyModel:
+      type: object
+      description: State of the ML worker. Only state is present when the worker has never reported.
+      properties:
+        state: { type: string, enum: [none, active, silent], description: silent means no worker tick for more than 30 seconds. }
+        version: { type: string }
+        trained_at: { type: string }
+        threshold: { type: number }
+        features: { type: array, items: { type: string } }
+        train_windows: { type: integer }
+        last_tick: { type: string, format: date-time }
+        seconds_since_tick: { type: integer }
+        read: { type: integer, description: Messages read since the worker started. }
+        unusable: { type: integer, description: Messages the worker could not parse. }
+        stored: { type: integer, description: New anomaly documents written since the worker started. }
+        watermark: { type: string, format: date-time, nullable: true }
     Error:
       type: object
       properties:
@@ -675,3 +754,94 @@ paths:
               schema: { $ref: "#/components/schemas/List" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+  /api/anomalies:
+    get:
+      tags: [Anomalies]
+      summary: List anomaly episodes found by the ML worker
+      description: Minimum role analyst. Windows of one IP are grouped into episodes. The status filter applies to episodes.
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [new, reviewed, dismissed, all], default: new } }
+        - { name: hours, in: query, description: Look-back period in hours., schema: { type: integer, minimum: 1, maximum: 168, default: 24 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: per_page, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 15 } }
+      responses:
+        "200":
+          description: Episodes, newest first
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnomalyList" }
+        "400":
+          description: Invalid status, hours, page or per_page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnomalyError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Role below analyst
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnomalyError" }
+        "503":
+          description: Database unavailable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnomalyError" }
+  /api/anomalies/review:
+    post:
+      tags: [Anomalies]
+      summary: Set the status of one episode
+      description: Minimum role analyst. Needs the X-CSRF-Token header. Updates every window of the IP between start and end and writes an audit event. Setting new reopens the episode.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AnomalyReviewRequest" }
+      responses:
+        "200":
+          description: Episode updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnomalyReviewResult" }
+        "400":
+          description: Invalid JSON, status, IP or dates
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnomalyError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Role below analyst or missing CSRF token
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnomalyError" }
+        "404":
+          description: No anomaly found for this episode
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnomalyError" }
+        "503":
+          description: Database unavailable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnomalyError" }
+  /api/anomalies/model:
+    get:
+      tags: [Anomalies]
+      summary: Version, threshold and liveness of the ML worker
+      description: Minimum role analyst. Read from the heartbeat document the worker writes at every tick.
+      responses:
+        "200":
+          description: Worker state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnomalyModel" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Role below analyst
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnomalyError" }
+        "503":
+          description: Database unavailable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnomalyError" }
