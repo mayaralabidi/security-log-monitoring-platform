@@ -29,3 +29,5 @@ __pycache__/
 *.pyc
 shared/meta/
 simulator/output/
+
+app/ml/models/

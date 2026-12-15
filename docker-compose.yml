@@ -107,6 +107,20 @@ services:
     depends_on: [elasticsearch, mongodb, redis]
     restart: unless-stopped
 
+  ml-worker:
+    build:
+      context: ./app
+      dockerfile: Dockerfile.ml
+    user: "1000:1000"
+    command: ["python", "ml_worker.py"]
+    environment:
+      - KAFKA_BOOTSTRAP=kafka:9092
+      - MONGO_URI=mongodb://${MONGO_USER}:${MONGO_PASSWORD}@mongodb:27017
+    volumes:
+      - ./app:/app
+    depends_on: [mongodb, kafka]
+    restart: unless-stopped
+
 volumes:
   esdata:
   mongodata:

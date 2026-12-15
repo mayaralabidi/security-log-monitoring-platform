@@ -1,0 +1,6 @@
+confluent-kafka==2.16.2
+scikit-learn==1.5.2
+joblib==1.4.2
+numpy==2.5.5
+scipy==1.18.1
+pymongo==4.8.0
