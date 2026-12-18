@@ -19,8 +19,8 @@ from .model import load_events, score
 KS = (1, 3, 6, 12, 24)  # an IP is flagged when at least k of its windows exceed the threshold
 
 
-def load(data, sd):
-    base = f"{data}/dev{sd}"
+def load(data, prefix, sd):
+    base = f"{data}/{prefix}{sd}"
     with open(base + ".truth.jsonl", encoding="utf-8") as fh:
         truth = {t["ip"]: t["attack_type"] for t in map(json.loads, filter(str.strip, fh))}
     rows = list(F.iter_windows(load_events(base + ".jsonl")))
@@ -44,6 +44,9 @@ def ip_level(parts):
                 d[ip].append(v)
             for ip, vals in d.items():
                 (attack[truth[ip]] if ip in truth else normal).append(kth(vals, k))
+            for ip in truth:  # episodes with no window at all are misses, not absent
+                if ip not in d:
+                    attack[truth[ip]].append(float("-inf"))
         nm = sorted(normal, reverse=True)
         res = {"normal_ips": len(nm)}
         for fp in (0, 1):
@@ -66,9 +69,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", nargs="+", required=True)
     ap.add_argument("--data", default="../simulator/output/ml")
+    ap.add_argument("--prefix", default="dev", help="dataset name prefix, e.g. v2dev")
     ap.add_argument("--model", default="ml/models/iforest.joblib")
     a = ap.parse_args()
-    D = {sd: load(a.data, sd) for sd in a.seeds}
+    D = {sd: load(a.data, a.prefix, sd) for sd in a.seeds}
     bundle = joblib.load(a.model)
     rf_parts, if_parts = [], []
     fam, prf, pif = [], [], []
