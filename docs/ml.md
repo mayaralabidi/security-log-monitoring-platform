@@ -35,3 +35,34 @@ S1 says "two more families where at least one rule baseline scores under 50%". R
 regex scores 0% on every non-SQL family, so brute force would count as a family the rules do not cover although the
 failed-login rule catches all of it. The criterion is applied as: the best of the three rule baselines (R1 failed
 logins in 5 min, R2 SQL regex, R3 failed logins in 24 h) scores under 50% on that family.
+
+## Results on the final seeds (run once, 19 December 2026)
+
+Model 20261218-233012, frozen at tag `ml-v2-frozen`: Random Forest and Isolation Forest on the 17 v2 features, trained on
+development seeds 51 to 55, thresholds t_rf 0.9366 and t_if 0.7235 set on the normal-only seeds 56 to 59. Evaluated on
+seeds 61 to 65, 6 simulated hours each: 575 normal IPs (143.8 IP-days) and 616 attack episodes. 38 unit tests passed
+before the final seeds were generated. Every episode counts in the denominators.
+
+| Family | Episodes | Hybrid | R1 failed logins 5 min | R2 SQL regex | R3 failed logins 24 h |
+| --- | --- | --- | --- | --- | --- |
+| brute_force | 106 | 100.0% | 100.0% | 0.0% | 100.0% |
+| credential_stuffing | 63 | 100.0% | 100.0% | 0.0% | 100.0% |
+| sqli | 136 | 99.3% | 0.0% | 100.0% | 0.0% |
+| xss | 76 | 98.7% | 0.0% | 0.0% | 0.0% |
+| path_traversal | 74 | 98.6% | 0.0% | 0.0% | 0.0% |
+| scanner | 60 | 100.0% | 0.0% | 0.0% | 0.0% |
+| forbidden_country (rule scope) | 68 | 0.0% | 0.0% | 0.0% | 0.0% |
+| slow_brute_force (rule scope) | 33 | 0.0% | 0.0% | 0.0% | 100.0% |
+
+False IPs on normal traffic per 100 IP-days (exact 95% interval): hybrid 0 (0 to 2.57), R1 23.65 (16.38 to 33.05), R2 0
+(0 to 2.57), R3 368.70 (337.98 to 401.46). Time to detect, hybrid, six families, attacks of 60 s or more: median 11.0 s,
+p90 21.5 s (offline, 10 s window grid, without Kafka and worker latency).
+
+Criteria: S1 met (sqli 99.3%; scanner, xss and path_traversal at 98.6% or more where the best rule scores 0%). S2: 0
+observed false IPs; the sample cannot certify the target of 1 per 100 IP-days (upper bound 2.57). S3 met. S4 met.
+
+What this does not show. On sqli the regex rule is as good as the hybrid. The final seeds use the same generators and
+payload lists as the development seeds, so the test is on unseen episodes, not unseen attack strings; leave-one-family-out
+on development data gave 88 to 92% on injection families left out of training and 0% for a scanner left out of the
+Random Forest, which the Isolation Forest half detects at 80%. A purpose-written rule for scanner or xss was not
+measured. All traffic is simulated.
