@@ -28,3 +28,10 @@ Judged once, on final seeds 61 to 65, each run for 6 simulated hours with attack
 Seeds 21 to 25 and 41 to 45 are used up. Development seeds 51 to 55 (attacks) train and tune freely. Seeds 56 to 59
 (6 h, normal only) calibrate the two thresholds on data the models never saw. Final seeds 61 to 65 are run once and
 reported whatever comes out. If S1 to S3 are not met, the result is frozen and reported as it is.
+
+## Amendment, 19 December 2026 (before any final seed exists)
+
+S1 says "two more families where at least one rule baseline scores under 50%". Read literally this is vacuous: the SQL
+regex scores 0% on every non-SQL family, so brute force would count as a family the rules do not cover although the
+failed-login rule catches all of it. The criterion is applied as: the best of the three rule baselines (R1 failed
+logins in 5 min, R2 SQL regex, R3 failed logins in 24 h) scores under 50% on that family.
