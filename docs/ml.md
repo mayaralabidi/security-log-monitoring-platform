@@ -66,3 +66,40 @@ payload lists as the development seeds, so the test is on unseen episodes, not u
 on development data gave 88 to 92% on injection families left out of training and 0% for a scanner left out of the
 Random Forest, which the Isolation Forest half detects at 80%. A purpose-written rule for scanner or xss was not
 measured. All traffic is simulated.
+
+## Live integration (19 December 2026)
+
+The ml-worker loads the frozen bundle (model 20261218-233012, hash recorded in the tag `ml-v2-frozen`) and a sidecar
+file `hybrid_v2.explain.json` holding the mean and standard deviation of each feature over normal development windows,
+used only for the explanation. A window is flagged when the Random Forest probability exceeds t_rf (0.9366) or the
+Isolation Forest score exceeds t_if (0.7235), as in the evaluation. The stored `score` is the larger of rf/t_rf and
+if/t_if, with `threshold` 1.0, so the Anomalies tab needed no change; rf_score, if_score and detected_by are stored as
+well. Smoothed ratios are left out of the explanation because they repeat the raw ratio.
+
+Checks. Inside the offline range the streaming hybrid flags exactly the same windows as the offline evaluation (536 of
+536 on one development seed); it also evaluates the 50 s after an attack ends, which the offline helper skips. Live runs
+with `stream.py`: seed 72 (900 events) flagged both sqli attackers and neither forbidden_country source, with no IP
+outside the truth file; seed 71 flagged the brute-force and the sqli attacker. The worker uses about 96 MiB and 0.2% CPU
+when idle. The Anomalies tab was checked in the browser (dark, light reported): episode list, scores against the
+threshold 1.00, explanation chips, model card. Not clicked in a browser: the Review and Dismiss buttons (the API review
+flow has its own tests).
+
+Retraining: `python -m ml.train2`, `python -m ml.calibrate` on fresh normal-only seeds, `python -m ml.make_explain`
+(commands in the header of each script), then a new evaluation on new seeds. The results above belong to the frozen
+model only.
+
+## Limits to report
+
+- All data is simulated by the project's own generators; the results measure the method against these scenarios, not
+  against real intrusions. Payload lists are shared by development and final seeds. Leave-one-family-out gave 88 to 92%
+  on injection families left out of training and 0% for a scanner left out of the Random Forest.
+- The thresholds are calibrated on one normal-traffic profile. The older simulator profile (one 2-hour run, 26 IPs) gave
+  no false IP against the frozen model; no other profile was tested.
+- The false-IP target cannot be certified: 0 observed in 143.8 IP-days, upper bound 2.57 per 100 IP-days.
+- On sqli the SQL regex rule is as good as the model; the model's value is the families without a signature rule.
+- Event-time watermark: windows advance only when events arrive, so the last windows of an attack on a fully idle
+  system wait for the next event (seen once: three attack IPs were stored after a data reset, when the next stream
+  started). Detection of an ongoing attack is not delayed. After a data reset, restart the worker.
+- forbidden_country (no geography in the raw messages) and slow_brute_force (its windows never reach 5 events) belong
+  to the alert rules, not to the model.
+- The pickle depends on scikit-learn 1.5.2, the version in both the worker image and the development environment.
