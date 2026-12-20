@@ -5,12 +5,11 @@ import signal
 import time
 from datetime import datetime, timezone
 
-import joblib
 from confluent_kafka import Consumer, KafkaError
 from pymongo.errors import PyMongoError
 
 import db
-from ml.detector import Detector
+from ml.detector2 import load_bundle, make_detector, status_fields
 
 BOOTSTRAP = os.getenv("KAFKA_BOOTSTRAP", "kafka:9092")
 TOPIC = os.getenv("KAFKA_TOPIC", "logs.raw")
@@ -42,8 +41,7 @@ def heartbeat(bundle, read, bad, stored, watermark):
     """One status document, so Flask (which cannot load the model) can show version, threshold and liveness."""
     try:
         db.ml_status().update_one({"_id": "ml-worker"}, {"$set": {
-            "version": bundle["version"], "trained_at": bundle["trained_at"], "threshold": bundle["threshold"],
-            "features": list(bundle["features"]), "train_windows": bundle["train_windows"],
+            **status_fields(bundle),
             "last_tick": datetime.now(timezone.utc), "read": read, "unusable": bad, "stored": stored,
             "watermark": watermark}}, upsert=True)
     except PyMongoError as e:
@@ -55,16 +53,17 @@ def main():
     signal.signal(signal.SIGTERM, _stop)
     signal.signal(signal.SIGINT, _stop)
     try:
-        bundle = joblib.load(MODEL)
-    except FileNotFoundError:
-        log.error("model file %s not found: train it first (python -m ml.train ...)", MODEL)
+        bundle = load_bundle(MODEL)
+    except FileNotFoundError as e:
+        log.error("model or explanation file not found (%s): train it first (python -m ml.train2, ml.calibrate, ml.make_explain)", e)
         raise SystemExit(1)
-    log.info("model %s, threshold %.4f, group %s, topic %s at %s",
-             bundle["version"], bundle["threshold"], GROUP, TOPIC, BOOTSTRAP)
+    st = status_fields(bundle)
+    log.info("%s model %s, threshold %.4f, group %s, topic %s at %s",
+             st["detector"], st["version"], st["threshold"], GROUP, TOPIC, BOOTSTRAP)
     consumer = Consumer({"bootstrap.servers": BOOTSTRAP, "group.id": GROUP, "client.id": "ml-worker",
                          "auto.offset.reset": "latest", "enable.auto.commit": True})
     consumer.subscribe([TOPIC])
-    det = Detector(bundle)
+    det = make_detector(bundle)
     last, read, bad, stored = time.monotonic(), 0, 0, 0
     try:
         while not stop:

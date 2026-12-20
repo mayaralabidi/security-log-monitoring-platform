@@ -116,6 +116,7 @@ services:
     environment:
       - KAFKA_BOOTSTRAP=kafka:9092
       - MONGO_URI=mongodb://${MONGO_USER}:${MONGO_PASSWORD}@mongodb:27017
+      - MODEL_PATH=ml/models/hybrid_v2.joblib
     volumes:
       - ./app:/app
     depends_on: [mongodb, kafka]
