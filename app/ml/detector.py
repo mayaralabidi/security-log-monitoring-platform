@@ -14,6 +14,7 @@ TOP = 3
 
 class Detector:
     features = F  # feature module: parse, featurize, vector, grid_end, STEP, WINDOW, FEATURES
+    SKIP = ()  # names left out of the explanation (another feature carries the same signal)
 
     def __init__(self, bundle):
         self.b = bundle
@@ -34,7 +35,7 @@ class Detector:
         """The TOP features furthest from the training mean, in standard deviations. Constant features are skipped."""
         out = []
         for name, mean, std in zip(self.features.FEATURES, self.b["mean"], self.b["std"]):
-            if std < 1e-9:
+            if std < 1e-9 or name in self.SKIP:
                 continue
             out.append({"feature": name, "value": round(f[name], 4), "normal_mean": round(mean, 4),
                         "z": round((f[name] - mean) / std, 2)})

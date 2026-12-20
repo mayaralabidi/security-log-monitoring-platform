@@ -19,6 +19,7 @@ from .model import score
 
 class HybridDetector(Detector):
     features = F2
+    SKIP = ("ratio_4xx_s", "ratio_5xx_s")  # a smoothed ratio repeats the raw one
 
     def _flag(self, rows):
         b = self.b

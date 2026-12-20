@@ -92,7 +92,7 @@
 </section>
 
 <section id="tab-anomalies" hidden>
-<p class="text-secondary small">Behaviour anomalies found by the ML worker. It reads the Kafka stream, scores each source IP over short windows with an Isolation Forest, and groups consecutive anomalous windows into one episode. The three biggest deviations from normal traffic explain each episode.</p>
+<p class="text-secondary small">Behaviour anomalies found by the ML worker. It reads the Kafka stream, scores each source IP over short windows with a Random Forest and an Isolation Forest, and groups consecutive anomalous windows into one episode. The three biggest deviations from normal traffic explain each episode.</p>
 <div id="an-err" class="alert alert-danger d-none" role="alert"></div>
 <div class="card card-body mb-3">
   <div class="d-flex flex-wrap align-items-center gap-3">

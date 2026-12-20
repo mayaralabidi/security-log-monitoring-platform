@@ -73,6 +73,14 @@ class HybridTests(unittest.TestCase):
         self.assertTrue(all(a["detected_by"] == ["if"] for a in found))
         self.assertGreater(found[0]["score"], 1.0)
 
+    def test_explanation_skips_the_smoothed_duplicates(self):
+        i = F2.FEATURES.index("ratio_4xx_s")
+        std = [1.0] * N
+        std[i] = 0.001  # without the skip this feature would head the explanation
+        found = brute(HybridDetector(bundle2(std=std)))
+        names = {t["feature"] for t in found[0]["top_features"]}
+        self.assertFalse(names & {"ratio_4xx_s", "ratio_5xx_s"})
+
     def test_quiet_traffic_is_not_flagged(self):
         d = HybridDetector(bundle2())
         for t in range(10, 60, 5):
